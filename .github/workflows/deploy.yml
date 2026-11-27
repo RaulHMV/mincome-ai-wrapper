@@ -55,18 +55,21 @@ jobs:
       - run: sam build
       - name: sam deploy
         run: |
+          overrides=(
+            "LambdaRoleArn=$LAMBDA_ROLE_ARN"
+            "BackendApiUrl=$BACKEND_API_URL"
+            "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
+            "CognitoClientIds=$COGNITO_CLIENT_IDS"
+            "OpenAiSecretArn=$OPENAI_SECRET_ARN"
+          )
+          # sam rejects an empty "Key="; optional values are only passed when set.
+          if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi
           sam deploy \
             --stack-name "$STACK_NAME" \
             --region "$AWS_REGION" \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --parameter-overrides \
-              "LambdaRoleArn=$LAMBDA_ROLE_ARN" \
-              "BackendApiUrl=$BACKEND_API_URL" \
-              "CognitoUserPoolId=$COGNITO_USER_POOL_ID" \
-              "CognitoClientIds=$COGNITO_CLIENT_IDS" \
-              "OpenAiSecretArn=$OPENAI_SECRET_ARN" \
-              "AlarmEmail=$ALARM_EMAIL"
+            --parameter-overrides "${overrides[@]}"
 
       # The same kind of event the backend sends: an HTTP API v2.0 event
       # through lambda:InvokeFunction on the `live` alias.
