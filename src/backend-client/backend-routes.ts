@@ -1,20 +1,14 @@
 /**
- * Contract with mincome-backend. Every route the assistant depends on lives
- * here, so a route change in the backend is a one-line change in this service.
+ * Contract with mincome-backend's public API (`BACKEND_API_URL` + `/api/v1`).
+ * The tools only read, always with the end user's JWT, never the database (RNF2).
  */
+export const BACKEND_API_PREFIX = '/api/v1';
+
 export const BACKEND_ROUTES = {
-  aiQuota: '/users/me/ai-quota',
-  aiQuotaUsage: '/users/me/ai-quota/usage',
-
-  conversations: '/conversations',
-  conversationMessages: (conversationId: string) =>
-    `/conversations/${encodeURIComponent(conversationId)}/messages`,
-
-  dashboardSummary: '/dashboard/summary',
+  balancesSummary: '/balances/summary',
   transactions: '/transactions',
-  budgetsStatus: '/budgets/status',
+  budgets: '/budgets',
   cards: '/cards',
-  cardRecommendation: '/cards/recommendation',
   pockets: '/pockets',
-  balanceProjection: '/simulations/projection',
+  recurringTransactions: '/recurring-transactions',
 } as const;

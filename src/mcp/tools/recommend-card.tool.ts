@@ -1,15 +1,16 @@
-import { isoDateSchema } from './shared-schemas';
+import { recommendCard } from '../../finance/card-recommendation';
+import { positiveAmountSchema } from './shared-schemas';
 import { defineTool } from './tool.types';
 
 export const recommendCardTool = defineTool({
   name: 'recommend_card',
   description:
-    'Recomienda qué tarjeta conviene usar para una compra según sus fechas de corte y de pago.',
+    'Recomienda qué tarjeta de crédito activa conviene usar hoy para una compra: la que da más días hasta su fecha límite de pago y tiene crédito disponible suficiente.',
   inputSchema: {
-    purchaseDate: isoDateSchema
+    amount: positiveAmountSchema
       .optional()
-      .describe('Fecha de la compra; hoy si se omite'),
+      .describe('Monto de la compra, si el usuario lo menciona'),
   },
-  execute: ({ financeApi, accessToken }, { purchaseDate }) =>
-    financeApi.getCardRecommendation(accessToken, purchaseDate),
+  execute: async ({ financeApi, accessToken, today }, { amount }) =>
+    recommendCard(await financeApi.listCards(accessToken), { amount, today }),
 });

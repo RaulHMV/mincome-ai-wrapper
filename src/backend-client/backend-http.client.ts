@@ -2,15 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BackendRequestError } from '../common/errors/backend-request.error';
 import type { AppConfigService } from '../config/app-config.type';
-import type {
-  BackendRequestOptions,
-  QueryParams,
-} from './backend-client.types';
+import type { QueryParams } from './backend-client.types';
+import { BACKEND_API_PREFIX } from './backend-routes';
 import { buildUrl } from './url.utils';
 
 /**
- * Thin HTTP client for mincome-backend. It never talks to the database:
- * every call is made with the end user's JWT (RNF2, RNF3).
+ * Read-only HTTP client for mincome-backend's public API. Every call carries
+ * the end user's JWT, so the backend authorizes it as that user (RNF2, RNF3).
  */
 @Injectable()
 export class BackendHttpClient {
@@ -18,33 +16,24 @@ export class BackendHttpClient {
   private readonly timeoutMs: number;
 
   constructor(@Inject(ConfigService) config: AppConfigService) {
-    this.baseUrl = config.get('BACKEND_API_URL', { infer: true });
+    this.baseUrl = joinUrl(
+      config.get('BACKEND_API_URL', { infer: true }),
+      BACKEND_API_PREFIX,
+    );
     this.timeoutMs = config.get('BACKEND_TIMEOUT_MS', { infer: true });
   }
 
-  get<T>(path: string, accessToken: string, query?: QueryParams): Promise<T> {
-    return this.request<T>({ method: 'GET', path, accessToken, query });
-  }
-
-  post<T>(path: string, accessToken: string, body?: unknown): Promise<T> {
-    return this.request<T>({ method: 'POST', path, accessToken, body });
-  }
-
-  private async request<T>({
-    method,
-    path,
-    accessToken,
-    query,
-    body,
-  }: BackendRequestOptions): Promise<T> {
+  async get<T>(
+    path: string,
+    accessToken: string,
+    query?: QueryParams,
+  ): Promise<T> {
     const response = await fetch(buildUrl(this.baseUrl, path, query), {
-      method,
+      method: 'GET',
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${accessToken}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
@@ -56,12 +45,12 @@ export class BackendHttpClient {
       );
     }
 
-    if (response.status === 204) {
-      return undefined as T;
-    }
-
     return (await response.json()) as T;
   }
+}
+
+function joinUrl(baseUrl: string, prefix: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}${prefix}`;
 }
 
 async function readBodySafely(response: Response): Promise<unknown> {

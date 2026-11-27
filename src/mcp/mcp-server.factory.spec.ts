@@ -10,6 +10,7 @@ async function connect(financeApi: Partial<FinanceApi>): Promise<Client> {
   const server = createMcpServer({
     financeApi: financeApi as FinanceApi,
     accessToken: 'user-token',
+    today: '2026-03-10',
   });
   const client = new Client({ name: 'test-client', version: '1.0.0' });
   const [clientTransport, serverTransport] =
@@ -38,23 +39,28 @@ describe('createMcpServer', () => {
   });
 
   it("calls the backend with the user's token and applies schema defaults", async () => {
-    const getBalanceSummary = jest.fn().mockResolvedValue({ totalBalance: 10 });
-    const client = await connect({ getBalanceSummary });
+    const listTransactions = jest
+      .fn()
+      .mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+    const client = await connect({ listTransactions });
 
-    const result = await client.callTool({
-      name: 'get_balance',
-      arguments: {},
+    await client.callTool({
+      name: 'list_transactions',
+      arguments: { type: 'expense' },
     });
 
-    expect(getBalanceSummary).toHaveBeenCalledWith('user-token', 'month');
-    expect(JSON.parse(textOf(result))).toEqual({ totalBalance: 10 });
+    expect(listTransactions).toHaveBeenCalledWith('user-token', {
+      type: 'expense',
+      page: 1,
+      pageSize: 20,
+    });
   });
 
   it('returns backend failures as tool errors without internal details', async () => {
     const getBalanceSummary = jest
       .fn()
       .mockRejectedValue(
-        new BackendRequestError(500, '/dashboard/summary', 'stack trace'),
+        new BackendRequestError(500, '/balances/summary', 'stack trace'),
       );
     const client = await connect({ getBalanceSummary });
 
@@ -67,6 +73,24 @@ describe('createMcpServer', () => {
     expect(JSON.parse(textOf(result))).toEqual({
       error: 'backend_request_failed',
       status: 500,
+    });
+  });
+
+  it('reports domain input errors so the model can explain them', async () => {
+    const client = await connect({
+      getBalanceSummary: jest.fn().mockResolvedValue({}),
+      listRecurringTransactions: jest.fn().mockResolvedValue([]),
+    });
+
+    const result = await client.callTool({
+      name: 'project_balance',
+      arguments: { targetDate: '2026-03-01' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(textOf(result))).toEqual({
+      error: 'invalid_input',
+      message: 'targetDate must be after today.',
     });
   });
 });

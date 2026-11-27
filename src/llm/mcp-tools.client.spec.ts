@@ -1,65 +1,94 @@
-import type { INestApplication } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
-import { Test } from '@nestjs/testing';
-import { COGNITO_VERIFIER } from '../auth/cognito-verifier.provider';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { ToolCall } from '@langchain/core/messages';
+import {
+  UnauthenticatedError,
+  UpstreamError,
+} from '../common/errors/api-error';
+import { BackendRequestError } from '../common/errors/backend-request.error';
 import type { AppConfigService } from '../config/app-config.type';
-import { FinanceApi } from '../finance/finance.api';
-import { McpController } from '../mcp/mcp.controller';
+import type { FinanceApi } from '../finance/finance.api';
+import { ToolExecutorService } from '../chat/services/tool-executor.service';
 import { McpToolsClient } from './mcp-tools.client';
 
-const VALID_TOKEN = 'valid-token';
+const config = { get: () => 12_000 } as unknown as AppConfigService;
+const context = { accessToken: 'user-token', today: '2026-03-10' };
 
-/** Integration: LangChain MCP adapter ⇄ our /mcp endpoint over real HTTP. */
-describe('McpToolsClient (against the /mcp endpoint)', () => {
-  let app: INestApplication;
-  let client: McpToolsClient;
-  const getBalanceSummary = jest.fn().mockResolvedValue({ totalBalance: 42 });
+function call(name: string, args: Record<string, unknown> = {}): ToolCall {
+  return { name, args, id: 'call-1', type: 'tool_call' };
+}
 
-  beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [McpController],
-      providers: [
-        { provide: FinanceApi, useValue: { getBalanceSummary } },
-        {
-          provide: COGNITO_VERIFIER,
-          useValue: {
-            verify: (token: string) =>
-              token === VALID_TOKEN
-                ? Promise.resolve({ sub: 'user-1', username: 'ana' })
-                : Promise.reject(new Error('invalid token')),
-          },
-        },
-        { provide: APP_GUARD, useClass: JwtAuthGuard },
-      ],
-    }).compile();
+/** LangChain MCP adapter ⇄ our MCP server through the in-memory transport. */
+describe('McpToolsClient', () => {
+  it("loads the tools and runs them with the user's token", async () => {
+    const getBalanceSummary = jest.fn().mockResolvedValue({ netWorth: 42 });
+    const client = new McpToolsClient({
+      getBalanceSummary,
+    } as unknown as FinanceApi);
 
-    app = moduleRef.createNestApplication({ logger: false });
-    await app.listen(0);
-    const config = { get: () => `${getBaseUrl(app)}/mcp` };
-    client = new McpToolsClient(config as unknown as AppConfigService);
-  });
-
-  afterAll(() => app.close());
-
-  it('loads the tools and runs them with the forwarded user token', async () => {
-    const output = await client.withTools(VALID_TOKEN, async (tools) => {
+    const output = await client.withTools(context, async (tools) => {
+      expect(tools.map((tool) => tool.name)).toContain('recommend_card');
       const getBalance = tools.find((tool) => tool.name === 'get_balance');
-      return getBalance?.invoke({ period: 'year' });
+      return getBalance?.invoke({ date: '2026-03-01' });
     });
 
-    expect(getBalanceSummary).toHaveBeenCalledWith(VALID_TOKEN, 'year');
+    expect(getBalanceSummary).toHaveBeenCalledWith('user-token', '2026-03-01');
     expect(JSON.stringify(output)).toContain('42');
   });
 
-  it('fails when the token is rejected by the MCP server', async () => {
-    await expect(
-      client.withTools('bad-token', () => Promise.resolve('unreachable')),
-    ).rejects.toThrow();
+  describe('with ToolExecutorService', () => {
+    const executor = new ToolExecutorService(config);
+
+    function run(financeApi: Partial<FinanceApi>, toolCall: ToolCall) {
+      const client = new McpToolsClient(financeApi as FinanceApi);
+      return client.withTools(context, (tools) =>
+        executor.execute(toolCall, tools),
+      );
+    }
+
+    it('maps a backend 401 to unauthenticated', async () => {
+      const listCards = jest
+        .fn()
+        .mockRejectedValue(new BackendRequestError(401, '/cards'));
+
+      await expect(run({ listCards }, call('list_cards'))).rejects.toThrow(
+        UnauthenticatedError,
+      );
+    });
+
+    it('maps a backend 5xx or network failure to upstream_error', async () => {
+      const failing = [
+        new BackendRequestError(503, '/cards'),
+        new TypeError('fetch failed'),
+      ];
+
+      for (const error of failing) {
+        const listCards = jest.fn().mockRejectedValue(error);
+        await expect(run({ listCards }, call('list_cards'))).rejects.toThrow(
+          UpstreamError,
+        );
+      }
+    });
+
+    it('passes a backend 4xx to the composer as a tool error', async () => {
+      const listPockets = jest
+        .fn()
+        .mockRejectedValue(new BackendRequestError(404, '/pockets'));
+
+      const result = await run({ listPockets }, call('list_pockets'));
+
+      expect(result).toMatchObject({ toolName: 'list_pockets', isError: true });
+      expect(JSON.parse(result.output)).toEqual({
+        error: 'backend_request_failed',
+        status: 404,
+      });
+    });
+
+    it('reports invalid arguments as a tool error', async () => {
+      const result = await run(
+        {},
+        call('list_budget_status', { month: 'marzo' }),
+      );
+
+      expect(result.isError).toBe(true);
+    });
   });
 });
-
-function getBaseUrl(app: INestApplication): string {
-  const address = app.getHttpServer().address() as { port: number };
-  return `http://127.0.0.1:${address.port}`;
-}

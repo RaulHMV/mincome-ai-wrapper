@@ -1,150 +1,128 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { BaseMessage } from '@langchain/core/messages';
-import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { ASSISTANT_MESSAGES } from '../common/constants/assistant-messages';
+import {
+  ApiError,
+  TimeoutError,
+  UpstreamError,
+} from '../common/errors/api-error';
 import { formatIsoDate } from '../common/utils/date.utils';
 import { getErrorMessage } from '../common/utils/error.utils';
 import type { AppConfigService } from '../config/app-config.type';
-import { ConversationsService } from '../conversations/conversations.service';
 import { McpToolsClient } from '../llm/mcp-tools.client';
 import { sumTokenUsage } from '../llm/token-usage';
-import { QuotaService } from '../quota/quota.service';
-import type { SendMessageDto } from './dto/send-message.dto';
+import type { ChatRequestDto } from './dto/chat-request.dto';
 import { ActionSelectorService } from './services/action-selector.service';
 import { ResponseComposerService } from './services/response-composer.service';
 import { ToolExecutorService } from './services/tool-executor.service';
-import type { AssistantTurn, ChatReply } from './types/chat.types';
+import { NO_TOOL_STRATEGY, type ChatResponse } from './types/chat.types';
 import { toLangChainMessages } from './utils/message-mapper';
 
-const STRATEGY_MAX_LENGTH = 40;
-
-interface PipelineInput {
-  message: string;
-  history: BaseMessage[];
-  tools: StructuredToolInterface[];
-  today: string;
-}
-
 /**
- * Facade over the whole assistant flow (CU-57):
- * quota → history → tool selection → MCP execution → answer → usage & persistence.
+ * Facade over one assistant turn (CU-57): the backend already checked premium
+ * and quota and owns the conversation, so this is only
+ * tool selection → MCP execution → answer, within a fixed time budget.
  */
 @Injectable()
 export class ChatbotFacade {
   private readonly logger = new Logger(ChatbotFacade.name);
-  private readonly historyLimit: number;
-  private readonly timeZone: string;
+  private readonly defaultTimeZone: string;
+  private readonly timeoutMs: number;
 
   constructor(
-    private readonly quotaService: QuotaService,
-    private readonly conversationsService: ConversationsService,
     private readonly mcpToolsClient: McpToolsClient,
     private readonly actionSelector: ActionSelectorService,
     private readonly toolExecutor: ToolExecutorService,
     private readonly responseComposer: ResponseComposerService,
     @Inject(ConfigService) config: AppConfigService,
   ) {
-    this.historyLimit = config.get('CHAT_HISTORY_LIMIT', { infer: true });
-    this.timeZone = config.get('APP_TIME_ZONE', { infer: true });
+    this.defaultTimeZone = config.get('APP_TIME_ZONE', { infer: true });
+    this.timeoutMs = config.get('CHAT_TIMEOUT_MS', { infer: true });
   }
 
   async processQuery(
     user: AuthenticatedUser,
-    { message, conversationId: requestedConversationId }: SendMessageDto,
-  ): Promise<ChatReply> {
-    await this.quotaService.assertCanUseAssistant(user);
-
-    const conversationId =
-      await this.conversationsService.resolveConversationId(
-        user,
-        message,
-        requestedConversationId,
-      );
-    const storedHistory = await this.conversationsService.getRecentHistory(
-      user,
-      conversationId,
-      this.historyLimit,
-    );
-
-    const turn = await this.mcpToolsClient.withTools(
-      user.accessToken,
-      (tools) =>
-        this.runPipeline({
-          message,
-          history: toLangChainMessages(storedHistory),
-          tools,
-          today: formatIsoDate(new Date(), this.timeZone),
-        }),
-    );
-
-    await this.recordTurn(user, conversationId, message, turn);
-
-    return {
-      ...turn,
-      conversationId,
-      disclaimer: ASSISTANT_MESSAGES.DISCLAIMER,
-    };
-  }
-
-  private async runPipeline(input: PipelineInput): Promise<AssistantTurn> {
-    const selection = await this.actionSelector.selectActions(input);
-
-    // CU-63: no tool applies → fixed reply, and no second model call.
-    if (selection.toolCalls.length === 0) {
-      return {
-        reply: ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE,
-        toolsUsed: [],
-        isFallback: true,
-        usage: selection.usage,
-      };
-    }
-
-    const results = await this.toolExecutor.execute(
-      selection.toolCalls,
-      input.tools,
-    );
-    const composition = await this.responseComposer.compose({
-      ...input,
-      results,
+    request: ChatRequestDto,
+  ): Promise<ChatResponse> {
+    const controller = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new TimeoutError());
+      }, this.timeoutMs);
     });
 
-    return {
-      reply: composition.text,
-      toolsUsed: results.map((result) => result.toolName),
-      isFallback: false,
-      usage: sumTokenUsage(selection.usage, composition.usage),
-    };
+    try {
+      return await Promise.race([
+        this.runTurn(user, request, controller.signal),
+        deadline,
+      ]);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      if (controller.signal.aborted) {
+        throw new TimeoutError();
+      }
+      this.logger.error(`Chat turn failed: ${getErrorMessage(error)}`);
+      throw new UpstreamError();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
-  /** CU-62 and history. Failures are logged, not surfaced: the user already has an answer. */
-  private async recordTurn(
+  private runTurn(
     user: AuthenticatedUser,
-    conversationId: string,
-    message: string,
-    turn: AssistantTurn,
-  ): Promise<void> {
-    const results = await Promise.allSettled([
-      this.quotaService.recordUsage(user, { queries: 1, ...turn.usage }),
-      this.conversationsService.appendMessages(user, conversationId, [
-        { role: 'user', content: message },
-        {
-          role: 'assistant',
-          content: turn.reply,
-          strategyUsed:
-            turn.toolsUsed.join(',').slice(0, STRATEGY_MAX_LENGTH) || null,
-          ...turn.usage,
-        },
-      ]),
-    ]);
+    { message, history: rawHistory, timeZone, today: requestToday }: ChatRequestDto,
+    signal: AbortSignal,
+  ): Promise<ChatResponse> {
+    const today =
+      requestToday ??
+      formatIsoDate(new Date(), timeZone ?? this.defaultTimeZone);
+    const history = toLangChainMessages(rawHistory);
 
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        this.logger.error(
-          `Failed to record chat turn for conversation ${conversationId}: ${getErrorMessage(result.reason)}`,
+    return this.mcpToolsClient.withTools(
+      { accessToken: user.accessToken, today },
+      async (tools) => {
+        const selection = await this.actionSelector.selectAction({
+          message,
+          history,
+          tools,
+          today,
+          signal,
+        });
+
+        // CU-63: no tool applies → fixed reply, and no second model call.
+        if (!selection.toolCall) {
+          return {
+            answer: ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE,
+            strategy: NO_TOOL_STRATEGY,
+            toolsUsed: [],
+            usage: selection.usage,
+          };
+        }
+
+        const result = await this.toolExecutor.execute(
+          selection.toolCall,
+          tools,
         );
-      }
-    }
+        const composition = await this.responseComposer.compose({
+          message,
+          history,
+          result,
+          today,
+          signal,
+        });
+
+        return {
+          answer: composition.text,
+          strategy: result.toolName,
+          toolsUsed: [result.toolName],
+          usage: sumTokenUsage(selection.usage, composition.usage),
+        };
+      },
+    );
   }
 }

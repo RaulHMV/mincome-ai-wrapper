@@ -16,11 +16,12 @@ import type {
 export interface ResponseCompositionInput {
   message: string;
   history: BaseMessage[];
-  results: ToolExecutionResult[];
+  result: ToolExecutionResult;
   today: string;
+  signal?: AbortSignal;
 }
 
-/** Step 2 (CU-61): writes the answer using only the JSON returned by the tools. */
+/** Step 2 (CU-61): writes the answer using only the JSON returned by the tool. */
 @Injectable()
 export class ResponseComposerService {
   constructor(@Inject(CHAT_MODEL) private readonly model: BaseChatModel) {}
@@ -28,14 +29,18 @@ export class ResponseComposerService {
   async compose({
     message,
     history,
-    results,
+    result,
     today,
+    signal,
   }: ResponseCompositionInput): Promise<ResponseComposition> {
-    const response = await this.model.invoke([
-      new SystemMessage(buildResponseCompositionPrompt(today)),
-      ...history,
-      new HumanMessage(buildUserPayload(message, results)),
-    ]);
+    const response = await this.model.invoke(
+      [
+        new SystemMessage(buildResponseCompositionPrompt(today)),
+        ...history,
+        new HumanMessage(buildUserPayload(message, result)),
+      ],
+      { signal },
+    );
 
     return { text: response.text.trim(), usage: extractTokenUsage(response) };
   }
@@ -43,16 +48,10 @@ export class ResponseComposerService {
 
 function buildUserPayload(
   message: string,
-  results: ToolExecutionResult[],
+  { toolName, args, output }: ToolExecutionResult,
 ): string {
-  const toolResults = results.map(({ toolName, args, output }) => ({
-    tool: toolName,
-    args,
-    result: output,
-  }));
-
   return [
     `Pregunta del usuario:\n${message}`,
-    `Resultados de las herramientas (JSON):\n${JSON.stringify(toolResults)}`,
+    `Resultado de la herramienta (JSON):\n${JSON.stringify({ tool: toolName, args, result: output })}`,
   ].join('\n\n');
 }

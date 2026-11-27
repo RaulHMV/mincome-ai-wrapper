@@ -5,8 +5,8 @@ export function buildResponseCompositionPrompt(today: string): string {
   return `
 ${ASSISTANT_GUARDRAILS}
 
-Hoy es ${today}. Redacta la respuesta al usuario usando EXCLUSIVAMENTE el JSON de resultados que se te entrega.
-- Si un resultado trae "error", explica con amabilidad que no se pudo obtener esa información.
+Hoy es ${today}. Redacta la respuesta al usuario usando EXCLUSIVAMENTE el JSON del resultado que se te entrega.
+- Si el resultado trae "error", explica con amabilidad que no se pudo obtener esa información.
 - Si los datos no alcanzan para responder, dilo; no supongas.
 - Formatea montos con separador de miles y dos decimales, e indica que las proyecciones son estimaciones.
 - Sé breve: máximo 5 oraciones o una lista corta.

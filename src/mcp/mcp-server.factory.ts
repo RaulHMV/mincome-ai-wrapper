@@ -1,15 +1,21 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { BackendRequestError } from '../common/errors/backend-request.error';
-import { getErrorMessage } from '../common/utils/error.utils';
+import { ToolInputError } from '../common/errors/tool-input.error';
 import { FINANCIAL_TOOLS } from './tools';
 import type { FinancialTool, ToolContext } from './tools/tool.types';
 
-export const MCP_SERVER_INFO = { name: 'mincome-mcp', version: '0.1.0' };
+export const MCP_SERVER_INFO = { name: 'mincome-mcp', version: '0.2.0' };
+
+/** JSON returned in an `isError` tool result; ToolExecutorService maps it to HTTP errors. */
+export type ToolErrorPayload =
+  | { error: 'backend_request_failed'; status: number }
+  | { error: 'backend_unavailable' }
+  | { error: 'invalid_input'; message: string };
 
 /**
- * Builds an MCP server whose tools are bound to one user's token.
- * Created per request (stateless transport), so tokens never leak across users.
+ * Builds an MCP server whose tools are bound to one user's token and "today".
+ * Created per request, so tokens never leak across users.
  */
 export function createMcpServer(context: ToolContext): McpServer {
   const server = new McpServer(MCP_SERVER_INFO);
@@ -46,10 +52,12 @@ async function runTool(
 }
 
 /** Gives the model enough to explain the failure without exposing internals. */
-function toToolError(error: unknown): { error: string; status?: number } {
+export function toToolError(error: unknown): ToolErrorPayload {
   if (error instanceof BackendRequestError) {
     return { error: 'backend_request_failed', status: error.status };
   }
-
-  return { error: getErrorMessage(error) };
+  if (error instanceof ToolInputError) {
+    return { error: 'invalid_input', message: error.message };
+  }
+  return { error: 'backend_unavailable' };
 }

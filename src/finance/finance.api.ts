@@ -1,72 +1,55 @@
 import { Injectable } from '@nestjs/common';
 import { BackendHttpClient } from '../backend-client/backend-http.client';
-import type { Paginated } from '../backend-client/backend-client.types';
 import { BACKEND_ROUTES } from '../backend-client/backend-routes';
 import type {
-  BalanceProjection,
-  BalanceProjectionRequest,
   BalanceSummary,
-  BudgetStatus,
-  Card,
-  CardRecommendation,
-  Pocket,
-  SummaryPeriod,
-  Transaction,
+  BudgetDto,
+  CardDto,
+  Page,
+  PocketDto,
+  RecurringTransactionDto,
+  TransactionDto,
   TransactionFilters,
 } from './finance.types';
 
-/** Read-only facade over the financial endpoints of mincome-backend. */
+/** Read-only facade over mincome-backend's public API, always as the user. */
 @Injectable()
 export class FinanceApi {
   constructor(private readonly http: BackendHttpClient) {}
 
   getBalanceSummary(
     accessToken: string,
-    period: SummaryPeriod,
+    date?: string,
   ): Promise<BalanceSummary> {
-    return this.http.get(BACKEND_ROUTES.dashboardSummary, accessToken, {
-      period,
+    return this.http.get(BACKEND_ROUTES.balancesSummary, accessToken, {
+      date,
     });
   }
 
   listTransactions(
     accessToken: string,
     filters: TransactionFilters,
-  ): Promise<Paginated<Transaction>> {
+  ): Promise<Page<TransactionDto>> {
     return this.http.get(BACKEND_ROUTES.transactions, accessToken, {
       ...filters,
     });
   }
 
-  getBudgetsStatus(accessToken: string): Promise<BudgetStatus[]> {
-    return this.http.get(BACKEND_ROUTES.budgetsStatus, accessToken);
+  listBudgets(accessToken: string, month?: string): Promise<BudgetDto[]> {
+    return this.http.get(BACKEND_ROUTES.budgets, accessToken, { month });
   }
 
-  listCards(accessToken: string): Promise<Card[]> {
+  listCards(accessToken: string): Promise<CardDto[]> {
     return this.http.get(BACKEND_ROUTES.cards, accessToken);
   }
 
-  getCardRecommendation(
-    accessToken: string,
-    purchaseDate?: string,
-  ): Promise<CardRecommendation> {
-    return this.http.get(BACKEND_ROUTES.cardRecommendation, accessToken, {
-      purchaseDate,
-    });
-  }
-
-  listPockets(accessToken: string): Promise<Pocket[]> {
+  listPockets(accessToken: string): Promise<PocketDto[]> {
     return this.http.get(BACKEND_ROUTES.pockets, accessToken);
   }
 
-  projectBalance(
+  listRecurringTransactions(
     accessToken: string,
-    request: BalanceProjectionRequest,
-  ): Promise<BalanceProjection> {
-    return this.http.post(
-      BACKEND_ROUTES.balanceProjection,
-      accessToken,
-      request,
-    );
+  ): Promise<RecurringTransactionDto[]> {
+    return this.http.get(BACKEND_ROUTES.recurringTransactions, accessToken);
   }
 }

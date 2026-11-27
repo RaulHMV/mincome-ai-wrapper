@@ -2,7 +2,8 @@ import type { ToolCall } from '@langchain/core/messages';
 import type { TokenUsage } from '../../llm/token-usage';
 
 export interface ActionSelection {
-  toolCalls: ToolCall[];
+  /** The single tool the model chose, or null when no tool applies. */
+  toolCall: ToolCall | null;
   usage: TokenUsage;
 }
 
@@ -18,16 +19,13 @@ export interface ResponseComposition {
   usage: TokenUsage;
 }
 
-/** Result of the LangChain pipeline, before persistence. */
-export interface AssistantTurn {
-  reply: string;
+/** Body of `POST /v1/chat`. */
+export interface ChatResponse {
+  answer: string;
+  /** The tool used, or `none` when the question did not match any tool. */
+  strategy: string;
   toolsUsed: string[];
-  isFallback: boolean;
   usage: TokenUsage;
 }
 
-/** Body returned by `POST /chat`. */
-export interface ChatReply extends AssistantTurn {
-  conversationId: string;
-  disclaimer: string;
-}
+export const NO_TOOL_STRATEGY = 'none';

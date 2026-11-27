@@ -16,18 +16,20 @@ export interface ActionSelectionInput {
   history: BaseMessage[];
   tools: StructuredToolInterface[];
   today: string;
+  signal?: AbortSignal;
 }
 
-/** Step 1 (CU-59): the model picks which MCP tools to run and with which arguments. */
+/** Step 1 (CU-59): the model picks one MCP tool and its arguments, or none. */
 @Injectable()
 export class ActionSelectorService {
   constructor(@Inject(CHAT_MODEL) private readonly model: BaseChatModel) {}
 
-  async selectActions({
+  async selectAction({
     message,
     history,
     tools,
     today,
+    signal,
   }: ActionSelectionInput): Promise<ActionSelection> {
     if (!this.model.bindTools) {
       throw new Error(
@@ -37,14 +39,18 @@ export class ActionSelectorService {
 
     const response = await this.model
       .bindTools(tools)
-      .invoke([
-        new SystemMessage(buildActionSelectionPrompt(today)),
-        ...history,
-        new HumanMessage(message),
-      ]);
+      .invoke(
+        [
+          new SystemMessage(buildActionSelectionPrompt(today)),
+          ...history,
+          new HumanMessage(message),
+        ],
+        { signal },
+      );
 
     return {
-      toolCalls: response.tool_calls ?? [],
+      // One tool per question: extra parallel calls are ignored.
+      toolCall: response.tool_calls?.[0] ?? null,
       usage: extractTokenUsage(response),
     };
   }

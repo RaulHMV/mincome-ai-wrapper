@@ -1,100 +1,154 @@
 /**
- * Shapes returned by mincome-backend. They mirror the data dictionary in
- * mincome-start/README.md, with field names in English (camelCase).
+ * Response shapes of mincome-backend's public API (its `*.mapper.ts` DTOs).
+ * Money is a number with two decimals; dates are `YYYY-MM-DD`.
  */
 
 export type FlowType = 'income' | 'expense';
 export type FlowSubtype = 'recurring' | 'variable' | 'fixed';
 export type PaymentMethod = 'cash' | 'transfer' | 'card';
 export type CardType = 'credit' | 'debit';
+export type AccountType = 'cash' | 'debit' | 'credit';
+export type Frequency = 'weekly' | 'semimonthly' | 'monthly' | 'yearly';
 export type AlertLevel = 'none' | 'warning' | 'exceeded';
-export type SimulationItemType = 'income' | 'expense' | 'saving';
-export type SummaryPeriod = 'week' | 'month' | 'quarter' | 'year';
 
-export interface BalanceSummary {
-  currency: string;
-  totalBalance: number;
-  freeBalance: number;
-  pocketsBalance: number;
-  periodIncome: number;
-  periodExpenses: number;
-  period: SummaryPeriod;
+export interface Page<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
-export interface Transaction {
+export interface CategorySummary {
+  id: number;
+  name: string;
+  icon: string | null;
+}
+
+export interface AccountSummary {
   id: string;
-  flowType: FlowType;
+  name: string;
+  type: AccountType;
+}
+
+export interface CardSummary {
+  id: string;
+  alias: string;
+  last4: string | null;
+  type: CardType;
+}
+
+/** `GET /balances/summary`. */
+export interface BalanceSummary {
+  date: string;
+  /** Cash and debit accounts. */
+  freeBalance: number;
+  /** Credit card debt, positive when the user owes money. */
+  creditUsed: number;
+  pocketsBalance: number;
+  /** freeBalance + pocketsBalance − creditUsed. */
+  netWorth: number;
+}
+
+/** `GET /transactions` items. */
+export interface TransactionDto {
+  id: string | null;
+  date: string;
+  time: string | null;
+  type: FlowType;
   subtype: FlowSubtype;
   amount: number;
-  date: string;
   concept: string;
-  merchantAlias?: string;
-  categoryName: string;
+  merchant: string | null;
+  notes: string | null;
   paymentMethod: PaymentMethod;
-  cardAlias?: string;
+  category: CategorySummary;
+  account: AccountSummary;
+  card: CardSummary | null;
+  recurringTransactionId: string | null;
   alertLevel: AlertLevel;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TransactionFilters {
+  from?: string;
+  to?: string;
+  type?: FlowType;
+  categoryId?: number;
+  accountId?: string;
+  cardId?: string;
   search?: string;
-  startDate?: string;
-  endDate?: string;
-  flowType?: FlowType;
-  categoryIds?: number[];
-  minAmount?: number;
-  maxAmount?: number;
   page?: number;
+  pageSize?: number;
 }
 
-export interface BudgetStatus {
-  categoryId: number;
-  categoryName: string;
-  limitAmount: number;
-  spentAmount: number;
-  usagePercentage: number;
+/** `GET /budgets?month=YYYY-MM`: spent, percentage and alertLevel are for that month. */
+export interface BudgetDto {
+  id: string;
+  category: CategorySummary;
+  limit: number;
   alertThreshold: number;
+  spent: number;
+  percentage: number;
   alertLevel: AlertLevel;
+  isActive: boolean;
+  effectiveFrom: string;
 }
 
-export interface Card {
+/** `GET /cards`. Credit fields are null on debit cards. */
+export interface CardDto {
   id: string;
   alias: string;
-  cardType: CardType;
-  cutoffDay: number;
-  paymentDueDay: number;
-  daysUntilCutoff: number;
-  daysUntilPaymentDue: number;
+  bank: string | null;
+  last4: string | null;
+  type: CardType;
+  colorHex: string | null;
+  isActive: boolean;
+  accountId: string;
+  createdAt: string;
+  creditLimit: number | null;
+  cutoffDay: number | null;
+  dueDay: number | null;
+  usedCredit: number | null;
+  availableCredit: number | null;
+  nextCutoffDate: string | null;
+  nextDueDate: string | null;
+  paymentToAvoidInterest: number | null;
+  balance: number | null;
 }
 
-export interface CardRecommendation {
-  recommendedCard: Card | null;
-  reason: string;
-}
-
-export interface Pocket {
+/** `GET /pockets`. */
+export interface PocketDto {
   id: string;
   name: string;
   balance: number;
-  goalAmount?: number;
-  goalDate?: string;
-  progressPercentage?: number;
+  targetAmount: number | null;
+  targetDate: string | null;
+  progress: number | null;
+  icon: string | null;
+  colorHex: string | null;
+  isActive: boolean;
+  createdAt: string;
 }
 
-export interface HypotheticalItem {
-  date: string;
-  type: SimulationItemType;
+/** `GET /recurring-transactions`. */
+export interface RecurringTransactionDto {
+  id: string;
+  type: FlowType;
+  subtype: FlowSubtype;
   amount: number;
-  description?: string;
-}
-
-export interface BalanceProjectionRequest {
-  targetDate: string;
-  hypotheticalItems: HypotheticalItem[];
-}
-
-export interface BalanceProjection {
-  baseBalance: number;
-  projectedBalance: number;
-  targetDate: string;
-  timeline: { date: string; balance: number }[];
+  concept: string;
+  paymentMethod: PaymentMethod;
+  category: CategorySummary;
+  account: AccountSummary;
+  card: CardSummary | null;
+  frequency: Frequency;
+  /** Only for monthly. */
+  dayOfMonth: number | null;
+  startDate: string;
+  endDate: string | null;
+  /** null when paused or finished. */
+  nextRunDate: string | null;
+  isActive: boolean;
+  createdAt: string;
 }

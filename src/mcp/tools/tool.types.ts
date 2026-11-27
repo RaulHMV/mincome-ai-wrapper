@@ -5,6 +5,8 @@ import type { FinanceApi } from '../../finance/finance.api';
 export interface ToolContext {
   financeApi: FinanceApi;
   accessToken: string;
+  /** The user's today (YYYY-MM-DD). */
+  today: string;
 }
 
 export interface FinancialTool<TShape extends z.ZodRawShape = z.ZodRawShape> {

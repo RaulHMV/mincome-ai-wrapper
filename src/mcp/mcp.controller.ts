@@ -4,15 +4,20 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Logger,
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { UserTokenGuard } from '../auth/guards/user-token.guard';
 import type { AuthenticatedRequest } from '../auth/types/authenticated-user.type';
+import { formatIsoDate } from '../common/utils/date.utils';
+import type { AppConfigService } from '../config/app-config.type';
 import { FinanceApi } from '../finance/finance.api';
 import { createMcpServer } from './mcp-server.factory';
 
@@ -23,16 +28,22 @@ const METHOD_NOT_ALLOWED_BODY = {
 };
 
 /**
- * MCP server (Streamable HTTP, stateless). Protected by the global JWT guard:
- * the LangChain client forwards the end user's token, and tools call
- * mincome-backend with it — never the database directly (RNF2).
+ * MCP server over stateless Streamable HTTP, for local debugging with MCP
+ * clients. The chat flow does not use it: it talks to the same server
+ * in-process. Same protection as `/v1/chat` (caller key + user token).
  */
-@SkipThrottle()
+@UseGuards(UserTokenGuard)
 @Controller('mcp')
 export class McpController {
   private readonly logger = new Logger(McpController.name);
+  private readonly timeZone: string;
 
-  constructor(private readonly financeApi: FinanceApi) {}
+  constructor(
+    private readonly financeApi: FinanceApi,
+    @Inject(ConfigService) config: AppConfigService,
+  ) {
+    this.timeZone = config.get('APP_TIME_ZONE', { infer: true });
+  }
 
   @Post()
   async handle(
@@ -42,9 +53,11 @@ export class McpController {
     const server = createMcpServer({
       financeApi: this.financeApi,
       accessToken: request.user.accessToken,
+      today: formatIsoDate(new Date(), this.timeZone),
     });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
+      enableJsonResponse: true,
     });
 
     response.on('close', () => {

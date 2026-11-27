@@ -1,16 +1,15 @@
-import { z } from 'zod';
+import { isoDateSchema } from './shared-schemas';
 import { defineTool } from './tool.types';
 
 export const getBalanceTool = defineTool({
   name: 'get_balance',
   description:
-    'Obtiene el saldo total, el saldo libre, el dinero en apartados y los ingresos y gastos del periodo indicado.',
+    'Obtiene el saldo libre (efectivo y débito), el crédito utilizado en tarjetas, el dinero en apartados y el patrimonio neto a una fecha (hoy si se omite).',
   inputSchema: {
-    period: z
-      .enum(['week', 'month', 'quarter', 'year'])
-      .default('month')
-      .describe('Periodo del resumen'),
+    date: isoDateSchema
+      .optional()
+      .describe('Fecha del saldo en formato YYYY-MM-DD; hoy si se omite'),
   },
-  execute: ({ financeApi, accessToken }, { period }) =>
-    financeApi.getBalanceSummary(accessToken, period),
+  execute: ({ financeApi, accessToken }, { date }) =>
+    financeApi.getBalanceSummary(accessToken, date),
 });
