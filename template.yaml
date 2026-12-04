@@ -26,6 +26,13 @@ Parameters:
     Type: String
     AllowedPattern: ^arn:aws[a-z-]*:secretsmanager:.+$
     Description: Secrets Manager secret (JSON) with the key OPENAI_API_KEY.
+  OpenAiSecretVersionId:
+    Type: String
+    AllowedPattern: ^[0-9a-fA-F-]{32,36}$
+    Description: >-
+      Current VersionId of OpenAiSecretArn (the deploy workflow looks it up).
+      Pinning it makes CloudFormation update the function when the key changes;
+      an unchanged template would keep the old resolved value.
   OpenAiModel:
     Type: String
     Default: gpt-4o-mini
@@ -82,8 +89,8 @@ Resources:
           COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
           COGNITO_CLIENT_IDS: !Join [",", !Ref CognitoClientIds]
           # Resolved at deploy time and stored KMS-encrypted in the function
-          # configuration. Rotating it needs a redeploy.
-          OPENAI_API_KEY: !Sub "{{resolve:secretsmanager:${OpenAiSecretArn}:SecretString:OPENAI_API_KEY}}"
+          # configuration. Changing the key needs a redeploy (new VersionId).
+          OPENAI_API_KEY: !Sub "{{resolve:secretsmanager:${OpenAiSecretArn}:SecretString:OPENAI_API_KEY::${OpenAiSecretVersionId}}}"
           OPENAI_MODEL: !Ref OpenAiModel
 
   AiWrapperLogGroup:

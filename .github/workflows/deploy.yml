@@ -64,12 +64,16 @@ jobs:
       - run: sam build
       - name: sam deploy
         run: |
+          # VersionId of AWSCURRENT (only the id is printed, never the value).
+          secret_version=$(aws secretsmanager get-secret-value --secret-id "$OPENAI_SECRET_ARN" \
+            --query VersionId --output text)
           overrides=(
             "LambdaRoleArn=$LAMBDA_ROLE_ARN"
             "BackendApiUrl=$BACKEND_API_URL"
             "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
             "CognitoClientIds=$COGNITO_CLIENT_IDS"
             "OpenAiSecretArn=$OPENAI_SECRET_ARN"
+            "OpenAiSecretVersionId=$secret_version"
           )
           # sam rejects an empty "Key="; optional values are only passed when set.
           if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi

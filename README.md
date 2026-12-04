@@ -166,6 +166,7 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `BackendApiUrl` | URL base de la HTTP API del backend, sin `/api/v1` |
 | `CognitoUserPoolId`, `CognitoClientIds` | User pool y app clients |
 | `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY` (se resuelve al desplegar) |
+| `OpenAiSecretVersionId` | `VersionId` actual (`AWSCURRENT`) del secreto; el workflow lo busca solo. Al cambiar la llave basta con volver a correr Deploy |
 | `OpenAiModel` | Default `gpt-4o-mini` |
 | `ReservedConcurrency` | Default `0` (sin reserva) |
 | `LogRetentionDays` | Default `30` |
@@ -178,7 +179,7 @@ Manual:
 ```bash
 sam validate --lint
 sam build
-sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=…
+sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=… OpenAiSecretVersionId=…
 ```
 
 ### GitHub Actions
