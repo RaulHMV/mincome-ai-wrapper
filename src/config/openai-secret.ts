@@ -17,6 +17,8 @@ const readFromSecretsManager: SecretReader = async (secretId) => {
  * In Lambda the OpenAI key is not in the function configuration: it is read
  * from Secrets Manager (`OPENAI_SECRET_ARN`, JSON with `OPENAI_API_KEY`) on
  * cold start, so rotating the key only needs new instances, not a redeploy.
+ * The secret may also set `OPENAI_BASE_URL` and `OPENAI_MODEL` to use another
+ * OpenAI-compatible provider such as Gemini.
  * An explicit `OPENAI_API_KEY` (local development) wins.
  */
 export async function loadOpenAiKey(
@@ -28,11 +30,17 @@ export async function loadOpenAiKey(
     return;
   }
   const secret = await readSecret(secretId);
-  const key = secret
-    ? (JSON.parse(secret) as { OPENAI_API_KEY?: unknown }).OPENAI_API_KEY
-    : undefined;
+  const values = (secret ? JSON.parse(secret) : {}) as Record<string, unknown>;
+  const key = values.OPENAI_API_KEY;
   if (typeof key !== 'string' || key.length === 0) {
     throw new Error(`Secret ${secretId} has no OPENAI_API_KEY`);
   }
   env.OPENAI_API_KEY = key;
+  // Optional: switch provider (any OpenAI-compatible API) without a redeploy.
+  for (const name of ['OPENAI_BASE_URL', 'OPENAI_MODEL'] as const) {
+    const value = values[name];
+    if (typeof value === 'string' && value.length > 0) {
+      env[name] = value;
+    }
+  }
 }

@@ -13,6 +13,25 @@ describe('loadOpenAiKey', () => {
     expect(env.OPENAI_API_KEY).toBe('sk-real');
   });
 
+  it('takes the provider URL and model from the secret', async () => {
+    const env: NodeJS.ProcessEnv = {
+      OPENAI_SECRET_ARN: ARN,
+      OPENAI_MODEL: 'gpt-4o-mini',
+    };
+    const read = jest.fn().mockResolvedValue(
+      JSON.stringify({
+        OPENAI_API_KEY: 'AIza-key',
+        OPENAI_BASE_URL: 'https://example.com/openai/',
+        OPENAI_MODEL: 'gemini-2.5-flash',
+      }),
+    );
+
+    await loadOpenAiKey(env, read);
+
+    expect(env.OPENAI_BASE_URL).toBe('https://example.com/openai/');
+    expect(env.OPENAI_MODEL).toBe('gemini-2.5-flash');
+  });
+
   it('keeps an explicit key and skips Secrets Manager', async () => {
     const env: NodeJS.ProcessEnv = {
       OPENAI_SECRET_ARN: ARN,

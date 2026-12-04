@@ -42,6 +42,8 @@ export const envSchema = z
 
     OPENAI_API_KEY: z.string().min(1),
     OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+    /** Any OpenAI-compatible API (e.g. Gemini); empty uses OpenAI. */
+    OPENAI_BASE_URL: optionalString.pipe(z.url().optional()),
     OPENAI_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
     OPENAI_MAX_OUTPUT_TOKENS: positiveInt(800),
     OPENAI_TIMEOUT_MS: positiveInt(10_000),
