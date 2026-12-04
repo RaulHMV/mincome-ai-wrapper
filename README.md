@@ -109,6 +109,7 @@ Validadas con zod al arrancar (`src/config/env.schema.ts`); ver `.env.example`.
 | `COGNITO_CLIENT_IDS` | — | App clients aceptados, separados por coma (`COGNITO_CLIENT_ID` sigue aceptándose) |
 | `OPENAI_API_KEY` | — | Local. En Lambda no se define: la app la lee al arrancar del secreto `OPENAI_SECRET_ARN` (Secrets Manager) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | |
+| `OPENAI_BASE_URL` | — | Otro proveedor compatible con OpenAI. Gratis: Gemini, `https://generativelanguage.googleapis.com/v1beta/openai/` con `OPENAI_MODEL=gemini-3.5-flash-lite`. En AWS puede ir dentro del secreto junto con `OPENAI_MODEL` |
 | `INTERNAL_API_KEY` | — | Llave del llamador (mín. 32 caracteres); obligatoria fuera de Lambda salvo en desarrollo |
 | `CHAT_TIMEOUT_MS` | `22000` | Presupuesto total del turno |
 | `BACKEND_TIMEOUT_MS` / `OPENAI_TIMEOUT_MS` | `8000` / `10000` | Por llamada |
