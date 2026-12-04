@@ -31,7 +31,19 @@ jobs:
       COGNITO_CLIENT_IDS: ${{ vars.COGNITO_CLIENT_IDS }}
       OPENAI_SECRET_ARN: ${{ vars.OPENAI_SECRET_ARN }}
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
     steps:
+      - name: Check production variables
+        run: |
+          missing=()
+          for name in AWS_REGION AWS_DEPLOY_ROLE_ARN LAMBDA_ROLE_ARN BACKEND_API_URL \
+            COGNITO_USER_POOL_ID COGNITO_CLIENT_IDS OPENAI_SECRET_ARN; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing variables in the 'production' environment: ${missing[*]} (see README.md)"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
