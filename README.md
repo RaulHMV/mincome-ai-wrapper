@@ -29,6 +29,8 @@ Frontend ──JWT──▶ mincome-backend  POST /api/v1/chat   (API Gateway + 
 
 ## Contrato de la API (base `/v1`)
 
+Colección de Insomnia con producción (invocación de la Lambda con AWS IAM) y local: [`insomnia/mincome-ai-wrapper.json`](insomnia/mincome-ai-wrapper.json) ([cómo usarla](insomnia/README.md)).
+
 ### Autenticación
 
 | Quién | Cómo |
@@ -184,7 +186,7 @@ sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUser
 - `ci.yml` (PR y push): lint, typecheck, test, build y `test:lambda-bundle`.
 - `deploy.yml` (push a `main` o manual, ambiente `production`, OIDC): `sam validate --lint`, `sam build`, `sam deploy` y una prueba de humo que invoca el alias `live` con un evento v2.0 `GET /v1/health` y exige `statusCode` 200.
 
-Variables del ambiente `production`:
+Configuración de `production`. Los valores ya están en [`deploy/production.env`](deploy/production.env) (ninguno es secreto); `scripts/load-deploy-config.sh` los carga en el job. Una variable del ambiente `production` en GitHub con el mismo nombre tiene prioridad, así que no hace falta configurar nada en GitHub (en repos de cuenta personal solo el dueño puede editar ambientes).
 
 | Variable | Uso |
 | --- | --- |
