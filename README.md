@@ -29,6 +29,8 @@ Frontend ──JWT──▶ mincome-backend  POST /api/v1/chat   (API Gateway + 
 
 ## Contrato de la API (base `/v1`)
 
+Colección de Insomnia con producción (invocación de la Lambda con AWS IAM) y local: [`insomnia/mincome-ai-wrapper.json`](insomnia/mincome-ai-wrapper.json) ([cómo usarla](insomnia/README.md)).
+
 ### Autenticación
 
 | Quién | Cómo |
@@ -105,7 +107,7 @@ Validadas con zod al arrancar (`src/config/env.schema.ts`); ver `.env.example`.
 | `BACKEND_API_URL` | — | URL base del backend, **sin** `/api/v1` |
 | `COGNITO_USER_POOL_ID` | — | User pool que emite los tokens |
 | `COGNITO_CLIENT_IDS` | — | App clients aceptados, separados por coma (`COGNITO_CLIENT_ID` sigue aceptándose) |
-| `OPENAI_API_KEY` | — | Secreto; en AWS sale de Secrets Manager |
+| `OPENAI_API_KEY` | — | Local. En Lambda no se define: la app la lee al arrancar del secreto `OPENAI_SECRET_ARN` (Secrets Manager) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | |
 | `INTERNAL_API_KEY` | — | Llave del llamador (mín. 32 caracteres); obligatoria fuera de Lambda salvo en desarrollo |
 | `CHAT_TIMEOUT_MS` | `22000` | Presupuesto total del turno |
@@ -163,7 +165,7 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `LambdaRoleArn` | Rol `mincome-ai-wrapper-lambda` de Terraform (logs + leer el secreto de OpenAI) |
 | `BackendApiUrl` | URL base de la HTTP API del backend, sin `/api/v1` |
 | `CognitoUserPoolId`, `CognitoClientIds` | User pool y app clients |
-| `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY` (se resuelve al desplegar) |
+| `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY`. La Lambda lo lee en cada cold start: al cambiar la llave no hay que redesplegar (las instancias nuevas la toman; para forzarlo, vuelve a correr Deploy) |
 | `OpenAiModel` | Default `gpt-4o-mini` |
 | `ReservedConcurrency` | Default `0` (sin reserva) |
 | `LogRetentionDays` | Default `30` |
@@ -184,7 +186,7 @@ sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUser
 - `ci.yml` (PR y push): lint, typecheck, test, build y `test:lambda-bundle`.
 - `deploy.yml` (push a `main` o manual, ambiente `production`, OIDC): `sam validate --lint`, `sam build`, `sam deploy` y una prueba de humo que invoca el alias `live` con un evento v2.0 `GET /v1/health` y exige `statusCode` 200.
 
-Variables del ambiente `production`:
+Configuración de `production`. Los valores ya están en [`deploy/production.env`](deploy/production.env) (ninguno es secreto); `scripts/load-deploy-config.sh` los carga en el job. Una variable del ambiente `production` en GitHub con el mismo nombre tiene prioridad, así que no hace falta configurar nada en GitHub (en repos de cuenta personal solo el dueño puede editar ambientes).
 
 | Variable | Uso |
 | --- | --- |
