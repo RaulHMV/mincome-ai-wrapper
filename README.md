@@ -107,7 +107,7 @@ Validadas con zod al arrancar (`src/config/env.schema.ts`); ver `.env.example`.
 | `BACKEND_API_URL` | — | URL base del backend, **sin** `/api/v1` |
 | `COGNITO_USER_POOL_ID` | — | User pool que emite los tokens |
 | `COGNITO_CLIENT_IDS` | — | App clients aceptados, separados por coma (`COGNITO_CLIENT_ID` sigue aceptándose) |
-| `OPENAI_API_KEY` | — | Secreto; en AWS sale de Secrets Manager |
+| `OPENAI_API_KEY` | — | Local. En Lambda no se define: la app la lee al arrancar del secreto `OPENAI_SECRET_ARN` (Secrets Manager) |
 | `OPENAI_MODEL` | `gpt-4o-mini` | |
 | `INTERNAL_API_KEY` | — | Llave del llamador (mín. 32 caracteres); obligatoria fuera de Lambda salvo en desarrollo |
 | `CHAT_TIMEOUT_MS` | `22000` | Presupuesto total del turno |
@@ -165,8 +165,7 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `LambdaRoleArn` | Rol `mincome-ai-wrapper-lambda` de Terraform (logs + leer el secreto de OpenAI) |
 | `BackendApiUrl` | URL base de la HTTP API del backend, sin `/api/v1` |
 | `CognitoUserPoolId`, `CognitoClientIds` | User pool y app clients |
-| `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY` (se resuelve al desplegar) |
-| `OpenAiSecretVersionId` | `VersionId` actual (`AWSCURRENT`) del secreto; el workflow lo busca solo. Al cambiar la llave basta con volver a correr Deploy |
+| `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY`. La Lambda lo lee en cada cold start: al cambiar la llave no hay que redesplegar (las instancias nuevas la toman; para forzarlo, vuelve a correr Deploy) |
 | `OpenAiModel` | Default `gpt-4o-mini` |
 | `ReservedConcurrency` | Default `0` (sin reserva) |
 | `LogRetentionDays` | Default `30` |
@@ -179,7 +178,7 @@ Manual:
 ```bash
 sam validate --lint
 sam build
-sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=… OpenAiSecretVersionId=…
+sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=…
 ```
 
 ### GitHub Actions

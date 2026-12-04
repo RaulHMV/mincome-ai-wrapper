@@ -3,8 +3,8 @@ import { ConsoleLogger, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Context } from 'aws-lambda';
 import type { RequestListener } from 'node:http';
-import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
+import { loadOpenAiKey } from './config/openai-secret';
 
 /**
  * Lambda entry point (handler `lambda.handler`). mincome-backend invokes it
@@ -36,6 +36,9 @@ export function isHttpApiV2Event(event: unknown): event is HttpApiV2Event {
 }
 
 async function createApp(): Promise<INestApplication> {
+  await loadOpenAiKey();
+  // Imported afterwards: ConfigModule.forRoot validates the env on import.
+  const { AppModule } = await import('./app.module.js');
   const nestApp = await NestFactory.create(AppModule, {
     // One JSON line per log, filterable in CloudWatch Logs Insights.
     logger: new ConsoleLogger({ json: true }),

@@ -25,14 +25,7 @@ Parameters:
   OpenAiSecretArn:
     Type: String
     AllowedPattern: ^arn:aws[a-z-]*:secretsmanager:.+$
-    Description: Secrets Manager secret (JSON) with the key OPENAI_API_KEY.
-  OpenAiSecretVersionId:
-    Type: String
-    AllowedPattern: ^[0-9a-fA-F-]{32,36}$
-    Description: >-
-      Current VersionId of OpenAiSecretArn (the deploy workflow looks it up).
-      Pinning it makes CloudFormation update the function when the key changes;
-      an unchanged template would keep the old resolved value.
+    Description: Secrets Manager secret (JSON) with the key OPENAI_API_KEY; the Lambda role must allow GetSecretValue on it.
   OpenAiModel:
     Type: String
     Default: gpt-4o-mini
@@ -88,9 +81,9 @@ Resources:
           BACKEND_API_URL: !Ref BackendApiUrl
           COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
           COGNITO_CLIENT_IDS: !Join [",", !Ref CognitoClientIds]
-          # Resolved at deploy time and stored KMS-encrypted in the function
-          # configuration. Changing the key needs a redeploy (new VersionId).
-          OPENAI_API_KEY: !Sub "{{resolve:secretsmanager:${OpenAiSecretArn}:SecretString:OPENAI_API_KEY::${OpenAiSecretVersionId}}}"
+          # The app reads OPENAI_API_KEY from this secret on cold start, so a
+          # new key needs no redeploy: new instances pick it up.
+          OPENAI_SECRET_ARN: !Ref OpenAiSecretArn
           OPENAI_MODEL: !Ref OpenAiModel
 
   AiWrapperLogGroup:
