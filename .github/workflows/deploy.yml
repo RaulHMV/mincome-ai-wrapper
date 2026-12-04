@@ -1,0 +1,86 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # OIDC: GitHub hands out a short-lived token that AWS exchanges for the
+  # AWS_DEPLOY_ROLE_ARN role. There are no AWS keys in the repository.
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      STACK_NAME: mincome-ai-wrapper
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      # Variables of the `production` environment in GitHub (README.md).
+      # Passed through env, not inside `run:`, so the shell never interprets them.
+      LAMBDA_ROLE_ARN: ${{ vars.LAMBDA_ROLE_ARN }}
+      BACKEND_API_URL: ${{ vars.BACKEND_API_URL }}
+      COGNITO_USER_POOL_ID: ${{ vars.COGNITO_USER_POOL_ID }}
+      COGNITO_CLIENT_IDS: ${{ vars.COGNITO_CLIENT_IDS }}
+      OPENAI_SECRET_ARN: ${{ vars.OPENAI_SECRET_ARN }}
+      ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: aws-actions/setup-sam@341eee193f458fa5aae5d52c94b0c5cf3a1c5a52 # v3
+        with:
+          use-installer: true
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: mincome-ai-wrapper-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The package was already tested in CI (npm run test:lambda-bundle).
+      - run: npm ci
+
+      - run: sam validate --lint
+      - run: sam build
+      - name: sam deploy
+        run: |
+          overrides=(
+            "LambdaRoleArn=$LAMBDA_ROLE_ARN"
+            "BackendApiUrl=$BACKEND_API_URL"
+            "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
+            "CognitoClientIds=$COGNITO_CLIENT_IDS"
+            "OpenAiSecretArn=$OPENAI_SECRET_ARN"
+          )
+          # sam rejects an empty "Key="; optional values are only passed when set.
+          if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi
+          sam deploy \
+            --stack-name "$STACK_NAME" \
+            --region "$AWS_REGION" \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "${overrides[@]}"
+
+      # The same kind of event the backend sends: an HTTP API v2.0 event
+      # through lambda:InvokeFunction on the `live` alias.
+      - name: Smoke test
+        run: |
+          alias_arn=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='FunctionAliasArn'].OutputValue" --output text)
+          payload='{"version":"2.0","routeKey":"$default","rawPath":"/v1/health","rawQueryString":"","headers":{},"requestContext":{"http":{"method":"GET","path":"/v1/health","protocol":"HTTP/1.1","sourceIp":"127.0.0.1","userAgent":"deploy-smoke-test"},"requestId":"deploy-smoke-test","routeKey":"$default","stage":"$default"},"isBase64Encoded":false}'
+          aws lambda invoke --function-name "$alias_arn" \
+            --cli-binary-format raw-in-base64-out --cli-read-timeout 60 \
+            --payload "$payload" health-result.json > invoke-meta.json
+          cat health-result.json; echo
+          if grep -q FunctionError invoke-meta.json; then exit 1; fi
+          test "$(jq -r .statusCode health-result.json)" = "200"
