@@ -4,8 +4,7 @@ import type { Request } from 'express';
 export interface AuthenticatedUser {
   /** Cognito `sub`. */
   sub: string;
-  username?: string;
-  /** Raw access token, forwarded to mincome-backend by the MCP tools. */
+  /** Raw Cognito token, forwarded to mincome-backend by the MCP tools. */
   accessToken: string;
 }
 

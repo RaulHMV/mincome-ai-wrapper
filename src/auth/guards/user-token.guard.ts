@@ -16,7 +16,7 @@ import type { AuthenticatedRequest } from '../types/authenticated-user.type';
 export const USER_AUTHORIZATION_HEADER = 'x-user-authorization';
 
 /**
- * Verifies the forwarded Cognito access token. Identity never comes from the
+ * Verifies the forwarded Cognito token. Identity never comes from the
  * body: the token is the only proof of who the user is, and the tools use it
  * to call mincome-backend on the user's behalf.
  */
@@ -39,7 +39,7 @@ export class UserTokenGuard implements CanActivate {
 
     try {
       const payload = await this.verifier.verify(accessToken);
-      request.user = { sub: payload.sub, username: payload.username, accessToken };
+      request.user = { sub: payload.sub, accessToken };
       return true;
     } catch {
       throw new UnauthenticatedError();
