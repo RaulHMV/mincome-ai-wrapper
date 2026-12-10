@@ -1,0 +1,609 @@
+diff --git a/src/components/common/AIChatDrawer.tsx b/src/components/common/AIChatDrawer.tsx
+index a4d52c6..1951264 100644
+--- a/src/components/common/AIChatDrawer.tsx
++++ b/src/components/common/AIChatDrawer.tsx
+@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
+ import { Info, Send, X } from 'lucide-react';
+ import type { ChatMessage } from '../../types';
+ import { cn } from '../../lib/utils';
++import PiggyBlockView, { TypingDots } from './PiggyBlocks';
++import { FOLLOW_UPS } from './piggyFollowUps';
++import { askPiggy } from './askPiggy';
+ 
+ interface AIChatDrawerProps {
+   isOpen: boolean;
+@@ -9,17 +12,7 @@ interface AIChatDrawerProps {
+ }
+ 
+ const seed: ChatMessage[] = [
+-  {
+-    id: 'm1',
+-    role: 'assistant',
+-    text: '¡Hola, Valeria! Soy Piggy, tu asistente en mincome. Puedo ayudarte a entender tus gastos, presupuestos y apartados.',
+-  },
+-  { id: 'm2', role: 'user', text: '¿Cómo voy con mi presupuesto de Comida este mes?' },
+-  {
+-    id: 'm3',
+-    role: 'assistant',
+-    text: 'Llevas $1,260.00 de $1,500.00 (84%). Estás por encima del 80%, así que conviene moderar los gastos en esta categoría el resto de octubre.',
+-  },
++  { id: 'hola', role: 'assistant', text: '¡Hola! Soy Piggy. Pregúntame por tus gastos, presupuestos, apartados o tarjetas.' },
+ ];
+ 
+ const suggestions = [
+@@ -28,18 +21,14 @@ const suggestions = [
+   '¿Qué tarjeta vence primero?',
+ ];
+ 
+-const replies = [
+-  'Con base en tus movimientos simulados, tu saldo libre es suficiente para cubrir los próximos pagos programados.',
+-  'Tus gastos de octubre van 18% por debajo del promedio de los últimos 5 meses. ¡Buen ritmo!',
+-  'Tu tarjeta BBVA Oro tiene la fecha límite más próxima: el 2 de noviembre.',
+-];
+-
+ export default function AIChatDrawer({ isOpen, onClose }: AIChatDrawerProps) {
+   const [messages, setMessages] = useState<ChatMessage[]>(seed);
+   const [input, setInput] = useState('');
+   const [typing, setTyping] = useState(false);
+   const endRef = useRef<HTMLDivElement>(null);
+-  const counter = useRef(0);
++  const conversationId = useRef<string | null>(null);
++  const lastBlock = messages.at(-1)?.blocks?.at(-1);
++  const chips = (lastBlock && FOLLOW_UPS[lastBlock.type]) ?? suggestions;
+ 
+   useEffect(() => {
+     if (isOpen) {
+@@ -56,17 +45,24 @@ export default function AIChatDrawer({ isOpen, onClose }: AIChatDrawerProps) {
+     endRef.current?.scrollIntoView({ behavior: 'smooth' });
+   }, [messages, typing, isOpen]);
+ 
+-  const send = (text: string) => {
++  const send = async (text: string) => {
+     const clean = text.trim();
+     if (!clean || typing) return;
+     setMessages((m) => [...m, { id: `u${Date.now()}`, role: 'user', text: clean }]);
+     setInput('');
+     setTyping(true);
+-    window.setTimeout(() => {
+-      const reply = replies[counter.current++ % replies.length];
+-      setMessages((m) => [...m, { id: `a${Date.now()}`, role: 'assistant', text: reply }]);
++    try {
++      const reply = await askPiggy(clean, conversationId.current);
++      conversationId.current = reply.conversationId;
++      setMessages((m) => [
++        ...m,
++        { id: reply.message.id, role: 'assistant', text: reply.message.content, blocks: reply.blocks },
++      ]);
++    } catch (error) {
++      setMessages((m) => [...m, { id: `e${Date.now()}`, role: 'assistant', text: (error as Error).message }]);
++    } finally {
+       setTyping(false);
+-    }, 900);
++    }
+   };
+ 
+   return (
+@@ -113,26 +109,28 @@ export default function AIChatDrawer({ isOpen, onClose }: AIChatDrawerProps) {
+         {/* Historial de conversación */}
+         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-[#FAF9F6]/60">
+           {messages.map((m) => (
+-            <div
+-              key={m.id}
+-              className={cn('flex items-end gap-2.5', m.role === 'user' ? 'justify-end' : 'justify-start')}
+-            >
+-              <div
+-                className={cn(
+-                  'max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-2xs',
+-                  m.role === 'user'
+-                    ? 'bg-[#202B33] text-white rounded-br-sm'
+-                    : 'bg-white border border-[#EBE7E0] text-[#202B33] rounded-bl-sm',
+-                )}
+-              >
+-                {m.text}
++            <div key={m.id} className="space-y-3">
++              <div className={cn('flex items-end gap-2.5', m.role === 'user' ? 'justify-end' : 'justify-start')}>
++                <div
++                  className={cn(
++                    'max-w-[80%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed shadow-2xs',
++                    m.role === 'user'
++                      ? 'bg-[#202B33] text-white rounded-br-sm'
++                      : 'bg-white border border-[#EBE7E0] text-[#202B33] rounded-bl-sm',
++                  )}
++                >
++                  {m.text}
++                </div>
+               </div>
++              {m.blocks?.map((block, i) => (
++                <PiggyBlockView key={i} block={block} onNavigate={onClose} />
++              ))}
+             </div>
+           ))}
+           {typing && (
+             <div className="flex items-end gap-2.5">
+               <div className="rounded-2xl rounded-bl-sm bg-white border border-[#EBE7E0] px-4 py-2.5 text-xs text-[#778089] shadow-2xs">
+-                Piggy está escribiendo...
++                <TypingDots />
+               </div>
+             </div>
+           )}
+@@ -142,7 +140,7 @@ export default function AIChatDrawer({ isOpen, onClose }: AIChatDrawerProps) {
+         {/* Preguntas rápidas e Input */}
+         <div className="border-t border-slate-200 bg-white px-5 py-3.5 space-y-3">
+           <div className="flex flex-wrap gap-1.5">
+-            {suggestions.map((s) => (
++            {chips.map((s) => (
+               <button
+                 key={s}
+                 type="button"
+diff --git a/src/components/common/PiggyBlocks.tsx b/src/components/common/PiggyBlocks.tsx
+new file mode 100644
+index 0000000..9b5b601
+--- /dev/null
++++ b/src/components/common/PiggyBlocks.tsx
+@@ -0,0 +1,398 @@
++import { useState, type ReactNode } from 'react';
++import { AlertCircle, AlertTriangle, ArrowRight } from 'lucide-react';
++import { Link } from 'react-router-dom';
++import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
++import { cn, formatMXN } from '../../lib/utils';
++
++/* ───────── Lo que manda Piggy en `blocks` (docs/bloques.md de mincome-ai-wrapper) ───────── */
++
++type Named = { name: string };
++type AlertLevel = 'none' | 'warning' | 'exceeded';
++type Movement = {
++  id: string; kind: string; title: string; amount: number; date: string;
++  category: Named | null; account: Named; pocket: Named | null;
++};
++type Spending = { category: Named | null; amount: number; percentage: number; movements: number };
++type Budget = { id: string; category: Named; limit: number; spent: number; percentage: number; alertLevel: AlertLevel };
++type Card = {
++  id: string; alias: string; last4: string | null; type: 'credit' | 'debit'; balance: number | null;
++  availableCredit: number | null; nextDueDate: string | null; paymentToAvoidInterest: number | null;
++};
++type Pocket = { id: string; name: string; balance: number; targetAmount: number | null; progress: number | null };
++type CalendarEvent = {
++  date: string; type: 'payment' | 'income' | 'cutoff'; title: string; amount: number | null;
++  source: { type: string; id: string };
++};
++type Alert = { id: string } & (
++  | { type: 'budget'; alertLevel: AlertLevel; percentage: number; category: Named }
++  | { type: 'cardPayment'; dueDate: string; amount: number; card: { alias: string } }
++  | { type: 'pocketGoal'; targetDate: string; progress: number; pocket: Named }
++);
++
++export type PiggyBlock =
++  | { type: 'monthSummary'; data: { month: string; summary: { monthIncome: number; monthExpense: number } } }
++  | { type: 'netWorthHistory'; data: { month: string; netWorth: number }[] }
++  | { type: 'accounts'; data: { id: string; name: string; balance: number }[] }
++  | { type: 'movements'; data: { items: Movement[]; total: number } }
++  | { type: 'spendingByCategory'; data: { from: string; to: string; total: number; categories: Spending[] } }
++  | { type: 'budgets'; data: Budget[] }
++  | { type: 'alerts'; data: Alert[] }
++  | { type: 'cards'; data: Card[] }
++  | { type: 'pockets'; data: Pocket[] }
++  | { type: 'calendarEvents'; data: CalendarEvent[] }
++  | {
++      type: 'balanceProjection';
++      data: {
++        date: string; freeBalance: number; incomeUntilDate: number; paymentsUntilDate: number;
++        extraIncome: number; extraExpense: number; savingsUntilDate: number; projectedFreeBalance: number;
++      };
++    };
++
++const SCREENS: Partial<Record<PiggyBlock['type'], [path: string, label: string]>> = {
++  movements: ['/movimientos', 'Ver en Movimientos'],
++  spendingByCategory: ['/historial', 'Ver en Historial'],
++  cards: ['/tarjetas', 'Ver Mis Tarjetas'],
++  pockets: ['/apartados', 'Ver Apartados'],
++  calendarEvents: ['/calendario', 'Ver Calendario'],
++  balanceProjection: ['/calendario', 'Abrir simulador'],
++  budgets: ['/', 'Ver Dashboard'],
++};
++
++const toDate = (iso: string) => new Date(`${iso.length === 7 ? `${iso}-01` : iso}T00:00:00`);
++const day = (iso: string) => toDate(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
++const month = (iso: string) => toDate(iso).toLocaleDateString('es-MX', { month: 'short' });
++
++/** Pinta un bloque. Un `type` que el front todavía no conoce no muestra nada. */
++export default function PiggyBlockView({ block, onNavigate }: { block: PiggyBlock; onNavigate?: () => void }) {
++  const view = renderBlock(block);
++  if (!view) return null;
++  const screen = SCREENS[block.type];
++  return (
++    <section className="w-full rounded-2xl border border-[#EBE7E0] bg-white p-3.5 shadow-2xs">
++      <header className="mb-2.5 flex items-baseline justify-between gap-3">
++        <h3 className="text-xs font-bold text-[#202B33]">{view.title}</h3>
++        {view.detail && <span className="text-[11px] text-[#64748B]">{view.detail}</span>}
++      </header>
++      {view.body}
++      {screen && (
++        <Link
++          to={screen[0]}
++          onClick={onNavigate}
++          className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-[#315B50] hover:underline"
++        >
++          {screen[1]} <ArrowRight className="h-3 w-3" />
++        </Link>
++      )}
++    </section>
++  );
++}
++
++function renderBlock(block: PiggyBlock): { title: string; detail?: string; body: ReactNode } | null {
++  switch (block.type) {
++    case 'monthSummary': {
++      const { monthIncome, monthExpense } = block.data.summary;
++      return {
++        title: 'Tu mes',
++        detail: toDate(block.data.month).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' }),
++        body: (
++          <div className="grid grid-cols-3 gap-2">
++            <Tile label="Ingresos" value={monthIncome} />
++            <Tile label="Gastos" value={monthExpense} />
++            <Tile label="Te queda" value={monthIncome - monthExpense} strong />
++          </div>
++        ),
++      };
++    }
++    case 'spendingByCategory': {
++      const top = block.data.categories.slice(0, 5);
++      const rest = block.data.categories.slice(5);
++      const rows = top.map((c) => ({
++        label: c.category?.name ?? 'Sin categoría',
++        amount: c.amount,
++        hint: `${c.percentage}% · ${c.movements} movimiento${c.movements === 1 ? '' : 's'}`,
++      }));
++      if (rest.length > 0) {
++        const amount = rest.reduce((sum, c) => sum + c.amount, 0);
++        rows.push({ label: `Otras ${rest.length}`, amount, hint: rest.map((c) => c.category?.name).join(', ') });
++      }
++      const max = Math.max(...rows.map((r) => r.amount));
++      return {
++        title: `Gastaste ${formatMXN(block.data.total)}`,
++        detail: `${day(block.data.from)} – ${day(block.data.to)}`,
++        body: (
++          <ul className="space-y-2.5">
++            {rows.map((r) => (
++              <li key={r.label} title={r.hint}>
++                <Row label={r.label} value={formatMXN(r.amount)} />
++                <div className="mt-1 h-2">
++                  <div className="h-full rounded-r bg-[#315B50]" style={{ width: `${(r.amount / max) * 100}%` }} />
++                </div>
++              </li>
++            ))}
++          </ul>
++        ),
++      };
++    }
++    case 'movements':
++      return {
++        title: 'Movimientos',
++        detail: block.data.total > block.data.items.length ? `${block.data.items.length} de ${block.data.total}` : undefined,
++        body: (
++          <Table
++            headers={['Fecha', 'Concepto', 'Monto']}
++            rows={block.data.items.map((m) => ({
++              key: m.id,
++              cells: [
++                day(m.date),
++                <TwoLines key="concepto" top={m.title} bottom={m.category?.name ?? m.pocket?.name ?? m.account.name} />,
++                <span key="monto" className={cn(m.kind === 'income' && 'font-semibold text-emerald-700')}>
++                  {m.kind === 'income' ? '+' : m.kind === 'expense' ? '−' : ''}
++                  {formatMXN(m.amount)}
++                </span>,
++              ],
++            }))}
++          />
++        ),
++      };
++    case 'accounts':
++      return {
++        title: 'Tus cuentas',
++        body: (
++          <Table
++            headers={['Cuenta', 'Saldo']}
++            rows={block.data.map((a) => ({ key: a.id, cells: [a.name, formatMXN(a.balance)] }))}
++          />
++        ),
++      };
++    case 'cards':
++      return {
++        title: 'Tus tarjetas',
++        body: (
++          <Table
++            headers={['Tarjeta', 'Fecha límite', 'Por pagar']}
++            rows={block.data.map((c) => ({
++              key: c.id,
++              cells: [
++                <TwoLines key="tarjeta" top={c.alias} bottom={c.last4 ? `•••• ${c.last4}` : c.type === 'credit' ? 'Crédito' : 'Débito'} />,
++                c.nextDueDate ? day(c.nextDueDate) : '—',
++                c.paymentToAvoidInterest === null ? '—' : formatMXN(c.paymentToAvoidInterest),
++              ],
++            }))}
++          />
++        ),
++      };
++    case 'calendarEvents':
++      return {
++        title: 'En tu calendario',
++        body: (
++          <Table
++            headers={['Fecha', 'Concepto', 'Monto']}
++            rows={block.data.map((e, i) => ({
++              key: `${e.date}-${i}`,
++              cells: [
++                day(e.date),
++                e.type === 'cutoff' ? `Corte ${e.title}` : e.source.type === 'card' ? `Pago ${e.title}` : e.title,
++                e.amount === null ? '—' : `${e.type === 'income' ? '+' : '−'}${formatMXN(e.amount)}`,
++              ],
++            }))}
++          />
++        ),
++      };
++    case 'budgets':
++      return {
++        title: 'Tus presupuestos',
++        body: (
++          <ul className="space-y-3">
++            {block.data.map((b) => (
++              <li key={b.id}>
++                <Row label={b.category.name} value={`${formatMXN(b.spent)} de ${formatMXN(b.limit)}`} />
++                <Progress percentage={b.percentage} level={b.alertLevel} />
++                <LevelLabel level={b.alertLevel} percentage={b.percentage} />
++              </li>
++            ))}
++          </ul>
++        ),
++      };
++    case 'pockets':
++      return {
++        title: 'Tus apartados',
++        body: (
++          <ul className="space-y-3">
++            {block.data.map((p) => (
++              <li key={p.id}>
++                <Row
++                  label={p.name}
++                  value={p.targetAmount === null ? formatMXN(p.balance) : `${formatMXN(p.balance)} de ${formatMXN(p.targetAmount)}`}
++                />
++                {p.progress !== null && <Progress percentage={p.progress} level="none" />}
++              </li>
++            ))}
++          </ul>
++        ),
++      };
++    case 'alerts':
++      return {
++        title: 'Para poner atención',
++        body: (
++          <ul className="space-y-2">
++            {block.data.map((a) => (
++              <li key={a.id} className="flex items-start gap-2 text-xs text-[#202B33]">
++                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
++                {a.type === 'budget' && `${a.category.name}: llevas ${a.percentage}% de tu presupuesto`}
++                {a.type === 'cardPayment' && `Paga ${formatMXN(a.amount)} de ${a.card.alias} antes del ${day(a.dueDate)}`}
++                {a.type === 'pocketGoal' && `${a.pocket.name}: vas al ${a.progress}% y la meta es el ${day(a.targetDate)}`}
++              </li>
++            ))}
++          </ul>
++        ),
++      };
++    case 'netWorthHistory': {
++      const last = block.data.at(-1);
++      return {
++        title: 'Tu patrimonio',
++        detail: last && formatMXN(last.netWorth),
++        body: (
++          <div className="h-36">
++            <ResponsiveContainer width="100%" height="100%">
++              <AreaChart data={block.data} margin={{ top: 6, right: 8, bottom: 0, left: 8 }}>
++                <XAxis dataKey="month" tickFormatter={month} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#64748B' }} />
++                <YAxis hide domain={[0, 'dataMax']} />
++                <Tooltip
++                  cursor={{ stroke: '#CBD5E1' }}
++                  formatter={(value) => [formatMXN(Number(value)), 'Patrimonio']}
++                  labelFormatter={(label) => month(String(label))}
++                  contentStyle={{ fontSize: 11, borderRadius: 10, border: '1px solid #EBE7E0' }}
++                  itemStyle={{ color: '#202B33' }}
++                />
++                <Area dataKey="netWorth" type="monotone" isAnimationActive={false} stroke="#315B50" strokeWidth={2} fill="#DDE8E2" activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} />
++              </AreaChart>
++            </ResponsiveContainer>
++          </div>
++        ),
++      };
++    }
++    case 'balanceProjection': {
++      const p = block.data;
++      const lines: [string, number][] = [
++        ['Saldo libre hoy', p.freeBalance],
++        ['Ingresos programados', p.incomeUntilDate],
++        ['Pagos programados', -p.paymentsUntilDate],
++        ['Dinero extra', p.extraIncome],
++        ['Compra', -p.extraExpense],
++        ['Ahorro', -p.savingsUntilDate],
++      ];
++      return {
++        title: `Al ${day(p.date)}`,
++        detail: 'Estimación',
++        body: (
++          <>
++            <p className={cn('text-2xl font-bold tabular-nums', p.projectedFreeBalance < 0 ? 'text-rose-700' : 'text-[#202B33]')}>
++              {formatMXN(p.projectedFreeBalance)}
++            </p>
++            <p className="mb-2.5 text-[11px] text-[#64748B]">libre para gastar</p>
++            <div className="space-y-1 border-t border-slate-100 pt-2">
++              {lines.filter(([, amount]) => amount !== 0).map(([label, amount]) => (
++                <Row key={label} label={label} value={formatMXN(amount)} light />
++              ))}
++            </div>
++          </>
++        ),
++      };
++    }
++    default:
++      return null;
++  }
++}
++
++function Tile({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
++  return (
++    <div className={cn('rounded-xl px-2.5 py-2', strong ? 'bg-[#DDE8E2]' : 'bg-[#F7F6F2]')}>
++      <p className="text-[10px] text-[#64748B]">{label}</p>
++      <p className="text-xs font-bold tabular-nums text-[#202B33]">{formatMXN(value)}</p>
++    </div>
++  );
++}
++
++function Row({ label, value, light }: { label: string; value: string; light?: boolean }) {
++  return (
++    <div className="flex items-baseline justify-between gap-3 text-xs">
++      <span className={cn('truncate', light ? 'text-[#64748B]' : 'font-medium text-[#202B33]')}>{label}</span>
++      <span className="shrink-0 tabular-nums text-[#535F68]">{value}</span>
++    </div>
++  );
++}
++
++function TwoLines({ top, bottom }: { top: string; bottom: string }) {
++  return (
++    <>
++      <span className="block truncate font-medium text-[#202B33]">{top}</span>
++      <span className="block truncate text-[10px] text-[#64748B]">{bottom}</span>
++    </>
++  );
++}
++
++const LEVEL_BAR: Record<AlertLevel, string> = { none: 'bg-[#315B50]', warning: 'bg-amber-500', exceeded: 'bg-rose-500' };
++
++function Progress({ percentage, level }: { percentage: number; level: AlertLevel }) {
++  return (
++    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#F1F5F9]">
++      <div className={cn('h-full rounded-full', LEVEL_BAR[level])} style={{ width: `${Math.min(percentage, 100)}%` }} />
++    </div>
++  );
++}
++
++function LevelLabel({ level, percentage }: { level: AlertLevel; percentage: number }) {
++  if (level === 'none') return null;
++  const exceeded = level === 'exceeded';
++  const Icon = exceeded ? AlertCircle : AlertTriangle;
++  return (
++    <p className={cn('mt-1 flex items-center gap-1 text-[10px] font-medium', exceeded ? 'text-rose-700' : 'text-amber-700')}>
++      <Icon className="h-3 w-3" /> {exceeded ? 'Te pasaste' : 'Cerca del tope'} · {percentage}%
++    </p>
++  );
++}
++
++const VISIBLE_ROWS = 5;
++
++function Table({ headers, rows }: { headers: string[]; rows: { key: string; cells: ReactNode[] }[] }) {
++  const [open, setOpen] = useState(false);
++  const last = headers.length - 1;
++  return (
++    <>
++      <table className="w-full table-fixed text-left text-xs">
++        <thead>
++          <tr className="border-b border-slate-100 text-[10px] text-[#64748B]">
++            {headers.map((h, i) => (
++              <th key={h} className={cn('pb-1.5 pr-2 font-medium', i === last && 'w-28 pr-0 text-right', h === 'Fecha' && 'w-16')}>{h}</th>
++            ))}
++          </tr>
++        </thead>
++        <tbody>
++          {(open ? rows : rows.slice(0, VISIBLE_ROWS)).map((row) => (
++            <tr key={row.key} className="border-b border-slate-50 last:border-0">
++              {row.cells.map((cell, i) => (
++                <td key={i} className={cn('py-2 pr-2 align-top text-[#535F68]', i === last && 'pr-0 text-right tabular-nums text-[#202B33]')}>{cell}</td>
++              ))}
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      {rows.length > VISIBLE_ROWS && (
++        <button type="button" onClick={() => setOpen(!open)} className="mt-1 block text-[11px] font-semibold text-[#778089] hover:underline cursor-pointer">
++          {open ? 'Ver menos' : `Ver los ${rows.length}`}
++        </button>
++      )}
++    </>
++  );
++}
++
++/** Los tres puntitos mientras Piggy contesta. */
++export function TypingDots() {
++  return (
++    <span role="status" aria-label="Piggy está escribiendo" className="flex gap-1 py-1">
++      {[0, 150, 300].map((delay) => (
++        <span key={delay} className="h-1.5 w-1.5 rounded-full bg-[#94A3B8] motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />
++      ))}
++    </span>
++  );
++}
+diff --git a/src/components/common/askPiggy.ts b/src/components/common/askPiggy.ts
+new file mode 100644
+index 0000000..4909d81
+--- /dev/null
++++ b/src/components/common/askPiggy.ts
+@@ -0,0 +1,28 @@
++import type { PiggyBlock } from './PiggyBlocks';
++
++interface PiggyReply {
++  conversationId: string;
++  message: { id: string; content: string };
++  blocks: PiggyBlock[];
++}
++
++/** TODO al conectar el login: el token de la sesión de Cognito. */
++const getToken = () => '';
++
++/** Un mensaje a Piggy. Los errores del back ya vienen en español y se pueden mostrar. */
++export async function askPiggy(content: string, conversationId: string | null): Promise<PiggyReply> {
++  const unavailable = 'Piggy no está disponible en este momento. Intenta de nuevo.';
++  let response: Response;
++  try {
++    response = await fetch(`${import.meta.env.VITE_API_URL}/api/v1/chat`, {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
++      body: JSON.stringify({ content, conversationId }),
++    });
++  } catch {
++    throw new Error(unavailable);
++  }
++  const body = await response.json().catch(() => null);
++  if (!response.ok || !body) throw new Error(body?.error?.message ?? unavailable);
++  return body;
++}
+diff --git a/src/components/common/piggyFollowUps.ts b/src/components/common/piggyFollowUps.ts
+new file mode 100644
+index 0000000..7c7f771
+--- /dev/null
++++ b/src/components/common/piggyFollowUps.ts
+@@ -0,0 +1,13 @@
++import type { PiggyBlock } from './PiggyBlocks';
++
++/** Preguntas para seguir la plática según lo último que mostró Piggy. */
++export const FOLLOW_UPS: Partial<Record<PiggyBlock['type'], string[]>> = {
++  monthSummary: ['¿En qué gasto más?', '¿Y el mes pasado?'],
++  spendingByCategory: ['¿Y el mes pasado?', '¿Cómo van mis presupuestos?'],
++  movements: ['Resume mis gastos por categoría', '¿Y el mes pasado?'],
++  budgets: ['¿En qué gasto más?', '¿Cuánto puedo ahorrar este mes?'],
++  cards: ['¿Qué tarjeta me conviene usar hoy?', '¿Qué pagos vienen?'],
++  calendarEvents: ['¿Me alcanza para todos mis pagos?'],
++  accounts: ['¿Cómo ha crecido mi patrimonio?'],
++  balanceProjection: ['¿Qué pagos vienen?', '¿Cuánto puedo ahorrar este mes?'],
++};
+diff --git a/src/types/index.ts b/src/types/index.ts
+index eaae78c..54231f6 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -1,3 +1,4 @@
++import type { PiggyBlock } from '../components/common/PiggyBlocks';
+ export type TxType = 'gasto' | 'ingreso' | 'ahorro';
+ export type PaymentMethod = 'Efectivo' | 'Débito' | 'Crédito';
+ 
+@@ -98,4 +99,5 @@ export interface ChatMessage {
+   id: string;
+   role: 'user' | 'assistant';
+   text: string;
++  blocks?: PiggyBlock[];
+ }

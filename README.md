@@ -14,10 +14,11 @@ Frontend ──JWT──▶ mincome-backend  POST /api/v1/chat   (API Gateway + 
                     ▼
                   mincome-ai-wrapper  POST /v1/chat     (Lambda fuera de la VPC, sin URL pública)
                     1. CallerGuard + UserTokenGuard (aws-jwt-verify)
-                    2. 1.ª llamada a OpenAI: elige UNA herramienta MCP (o ninguna)
-                    3. La herramienta llama a GET {BACKEND_API_URL}/api/v1/... con el JWT del usuario
-                    4. 2.ª llamada a OpenAI: redacta solo con el JSON de la herramienta
-                       (sin herramienta → mensaje fijo, sin 2.ª llamada)
+                    2. GET /categories: las categorías del usuario van en el prompt con su id
+                    3. 1.ª llamada a OpenAI: elige hasta 4 herramientas MCP, o dice por qué ninguna aplica
+                    4. Cada herramienta llama a GET {BACKEND_API_URL}/api/v1/... con el JWT del usuario
+                    5. 2.ª llamada a OpenAI: redacta solo con el JSON de las herramientas
+                       (fuera de tema → mensaje fijo, sin 2.ª llamada)
                     ▼
                   mincome-backend guarda los mensajes y suma los tokens
 ```
@@ -36,7 +37,7 @@ Colección de Insomnia con producción (invocación de la Lambda con AWS IAM) y 
 | Quién | Cómo |
 | --- | --- |
 | El llamador (backend) | En AWS: el permiso IAM `lambda:InvokeFunction`. En local: header `x-internal-api-key: <INTERNAL_API_KEY>`. Si `INTERNAL_API_KEY` está definida se exige siempre (comparación de tiempo constante); sin ella y fuera de Lambda se rechaza todo, salvo con `NODE_ENV=development`. |
-| El usuario | `x-user-authorization: Bearer <access token de Cognito>`, verificado con `aws-jwt-verify` (user pool + `COGNITO_CLIENT_IDS`). La identidad nunca sale del body. |
+| El usuario | `x-user-authorization: Bearer <ID o access token de Cognito>`, verificado con `aws-jwt-verify` (user pool + `COGNITO_CLIENT_IDS`). La identidad nunca sale del body. |
 
 ### `POST /v1/chat` → 200
 
@@ -55,13 +56,23 @@ Colección de Insomnia con producción (invocación de la Lambda con AWS IAM) y 
 ```json
 {
   "answer": "Este mes llevas $1,250.00 en restaurantes…",
-  "strategy": "list_transactions",
-  "toolsUsed": ["list_transactions"],
+  "strategy": "search_movements",
+  "toolsUsed": ["search_movements"],
+  "blocks": [{ "type": "movements", "data": { "items": [], "summary": {}, "total": 0 } }],
   "usage": { "inputTokens": 912, "outputTokens": 96 }
 }
 ```
 
-`strategy` es `none` (y `toolsUsed` vacío) cuando ninguna herramienta aplica. `usage` suma las dos llamadas al modelo.
+`strategy` es la primera herramienta usada, o `none` (y `toolsUsed` vacío) cuando ninguna aplica. `blocks` son los datos que el front pinta como tabla o gráfica ([docs/bloques.md](docs/bloques.md)). `usage` suma las llamadas al modelo.
+
+### Límites de tema
+
+En la primera llamada el modelo no puede escribir texto (`tool_choice: required`): elige herramientas o llama `respond_without_data` con un motivo (`src/chat/no-data.tool.ts`).
+
+| Motivo | Quién contesta |
+| --- | --- |
+| `out_of_scope` (otros temas, datos ajenos, cambiar sus instrucciones), `unsupported_action` (registrar, editar, mover dinero), `regulated_advice` (inversiones, impuestos) | Un mensaje fijo del código |
+| `conversation` (saludos, dudas de la app), `clarification` (falta un dato) | El modelo, sin datos |
 
 Errores con el mismo envoltorio que el backend, `{ "error": { "code", "message", "fields" } }`:
 
@@ -72,7 +83,7 @@ Errores con el mismo envoltorio que el backend, `{ "error": { "code", "message",
 | 502 | `upstream_error` | Falló OpenAI o el backend (5xx o inaccesible) |
 | 504 | `timeout` | El turno pasó de `CHAT_TIMEOUT_MS` (22 s; el backend espera 25 s) |
 
-Un 4xx del backend distinto de 401 (p. ej. 404) no rompe el turno: el modelo explica que no pudo obtener ese dato.
+Un 4xx del backend distinto de 401 (p. ej. 422) no rompe el turno: el modelo explica que no pudo obtener ese dato, con el motivo que dio el backend.
 
 ### `GET /v1/health` → 200 `{ "status": "ok" }`
 
@@ -88,13 +99,20 @@ De solo lectura (`readOnlyHint`), `snake_case` verbo + objeto, una por archivo e
 
 | Herramienta | Llamada(s) al backend | Qué hace |
 | --- | --- | --- |
-| `get_balance` | `GET /balances/summary?date=` | Saldo libre, crédito usado, apartados y patrimonio neto |
-| `list_transactions` | `GET /transactions?from&to&type&categoryId&accountId&cardId&search&page&pageSize` | Busca movimientos (máx. 50 por página) |
+| `get_month_summary` | `GET /dashboard?month=YYYY-MM` | Ingresos y gastos del mes, patrimonio, saldo libre y crédito usado |
+| `get_balance` | `GET /balances/summary?date=` + `GET /accounts` | Saldo libre, crédito usado, apartados, patrimonio neto y saldo de cada cuenta (con `date`, solo los totales) |
+| `get_net_worth_history` | `GET /dashboard` | Patrimonio de los últimos meses |
+| `search_movements` | `GET /movements?kind&from&to&q&categoryId&accountType&minAmount&maxAmount&page&pageSize=10` | Busca movimientos; los totales son los que calcula el backend |
+| `get_spending_by_category` | `GET /movements?kind=expense&from&to&page&pageSize=100` | Gastos de un periodo agrupados por categoría (`src/finance/spending-by-category.ts`); máx. 500 gastos, si hay más pide un periodo más corto |
 | `list_budget_status` | `GET /budgets?month=YYYY-MM` | Presupuestos, gastado, porcentaje y nivel de alerta |
+| `list_budget_alerts` | `GET /alerts` | Pagos de tarjeta por vencer, presupuestos en riesgo y metas cercanas |
 | `list_cards` | `GET /cards` | Tarjetas, corte, pago y crédito disponible |
-| `list_pockets` | `GET /pockets` | Apartados y su avance |
 | `recommend_card` | `GET /cards` + cálculo (`src/finance/card-recommendation.ts`) | Tarjeta de crédito activa con crédito suficiente y más días hasta su fecha de pago |
-| `project_balance` | `GET /balances/summary` + `GET /recurring-transactions` + cálculo (`src/finance/balance-projection.ts`) | Aplica los recurrentes activos y partidas hipotéticas hasta la fecha meta (estimación, máx. ~10 años) |
+| `list_pockets` | `GET /pockets` | Apartados y su avance |
+| `get_calendar` | `GET /calendar?month=YYYY-MM` | Pagos e ingresos programados, cortes y fechas límite |
+| `project_balance` | `GET /balance-projections?date&extraIncome&extraExpense&dailySaving` | Saldo libre proyectado, el mismo número que el simulador (máx. 1 año) |
+
+Los números salen del backend. Solo `get_spending_by_category` y `recommend_card` calculan aquí, porque el backend no tiene un endpoint para eso.
 
 Para agregar una: crear `src/mcp/tools/<verbo>-<objeto>.tool.ts` con `defineTool(...)` y añadirla a `FINANCIAL_TOOLS`.
 
@@ -108,7 +126,8 @@ Validadas con zod al arrancar (`src/config/env.schema.ts`); ver `.env.example`.
 | `COGNITO_USER_POOL_ID` | — | User pool que emite los tokens |
 | `COGNITO_CLIENT_IDS` | — | App clients aceptados, separados por coma (`COGNITO_CLIENT_ID` sigue aceptándose) |
 | `OPENAI_API_KEY` | — | Local. En Lambda no se define: la app la lee al arrancar del secreto `OPENAI_SECRET_ARN` (Secrets Manager) |
-| `OPENAI_MODEL` | `gpt-4o-mini` | |
+| `OPENAI_MODEL` | `gpt-6-luna` | Se llama con el razonamiento apagado: es el único modo en que acepta herramientas por Chat Completions |
+| `OPENAI_TEMPERATURE` | — | Opcional; solo se manda si se define |
 | `OPENAI_BASE_URL` | — | Otro proveedor compatible con OpenAI. Gratis: Gemini, `https://generativelanguage.googleapis.com/v1beta/openai/` con `OPENAI_MODEL=gemini-3.5-flash-lite`. En AWS puede ir dentro del secreto junto con `OPENAI_MODEL` |
 | `INTERNAL_API_KEY` | — | Llave del llamador (mín. 32 caracteres); obligatoria fuera de Lambda salvo en desarrollo |
 | `CHAT_TIMEOUT_MS` | `22000` | Presupuesto total del turno |
@@ -154,6 +173,7 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `npm run build` / `npm run start:prod` | Compilar / ejecutar `dist/main` |
 | `npm run lint` / `npm run typecheck` | oxlint / `tsc --noEmit` |
 | `npm test` | Pruebas unitarias y de integración MCP en memoria |
+| `npm run eval` | Batería de prompts (TSK-16) con el modelo real y un back simulado (`evals/`). Necesita `OPENAI_API_KEY` en `.env`; para un solo grupo, `npm run eval -- -t 'fuera de tema'` |
 | `npm run build:lambda` | `nest build` + esbuild → `dist-lambda/lambda.js` |
 | `npm run test:lambda-bundle` | Construye el paquete y lo prueba sin `node_modules` con eventos v2.0 |
 
@@ -167,7 +187,7 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `BackendApiUrl` | URL base de la HTTP API del backend, sin `/api/v1` |
 | `CognitoUserPoolId`, `CognitoClientIds` | User pool y app clients |
 | `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY`. La Lambda lo lee en cada cold start: al cambiar la llave no hay que redesplegar (las instancias nuevas la toman; para forzarlo, vuelve a correr Deploy) |
-| `OpenAiModel` | Default `gpt-4o-mini` |
+| `OpenAiModel` | Default `gpt-6-luna`. Al cambiarlo en un stack que ya existe hay que pasarlo: SAM conserva el valor anterior. El secreto, si trae `OPENAI_MODEL`, tiene prioridad |
 | `ReservedConcurrency` | Default `0` (sin reserva) |
 | `LogRetentionDays` | Default `30` |
 | `AlarmEmail` | Default vacío (alarmas sin notificación) |
@@ -179,7 +199,7 @@ Manual:
 ```bash
 sam validate --lint
 sam build
-sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=…
+sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=… OpenAiModel=gpt-6-luna
 ```
 
 ### GitHub Actions
@@ -198,6 +218,7 @@ Configuración de `production`. Los valores ya están en [`deploy/production.env
 | `COGNITO_USER_POOL_ID` | → `CognitoUserPoolId` |
 | `COGNITO_CLIENT_IDS` | → `CognitoClientIds` (separados por coma) |
 | `OPENAI_SECRET_ARN` | → `OpenAiSecretArn` |
+| `OPENAI_MODEL` | → `OpenAiModel` |
 | `ALARM_EMAIL` | → `AlarmEmail` (puede ir vacía) |
 
 El rol de despliegue necesita, además de CloudFormation/Lambda/S3/SNS/CloudWatch/Logs, `iam:PassRole` sobre `LAMBDA_ROLE_ARN`, `secretsmanager:GetSecretValue` sobre el secreto de OpenAI (la referencia dinámica se resuelve al desplegar) y `lambda:InvokeFunction` sobre la función para la prueba de humo.
@@ -208,12 +229,12 @@ El rol de despliegue necesita, además de CloudFormation/Lambda/S3/SNS/CloudWatc
 src/
 ├── auth/            CallerGuard (global), UserTokenGuard (Cognito), decoradores
 ├── backend-client/  Cliente HTTP de solo lectura y rutas del backend
-├── chat/            POST /v1/chat: fachada, selección, ejecución y redacción
+├── chat/            POST /v1/chat: fachada, categorías, selección, ejecución y redacción
 ├── common/          Errores (envoltorio del backend), mensajes, utilidades de fechas
 ├── config/          Esquema de variables de entorno
-├── finance/         DTOs del backend, recommendCard y projectBalance (funciones puras)
+├── finance/         API y DTOs del backend, recommendCard y groupSpendingByCategory (funciones puras)
 ├── health/          GET /v1/health
-├── llm/             Modelo (singleton), cliente MCP en memoria, prompts, tokens
+├── llm/             Modelo (singleton), cliente MCP en memoria, prompts, fechas, tokens
 ├── mcp/             Servidor MCP, herramientas y /mcp de depuración
 ├── app.setup.ts     Prefijo /v1 y validación, compartidos por main.ts y lambda.ts
 ├── lambda.ts        Handler de Lambda (eventos HTTP API v2.0)
