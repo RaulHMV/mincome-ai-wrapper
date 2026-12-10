@@ -30,6 +30,7 @@ jobs:
       COGNITO_USER_POOL_ID: ${{ vars.COGNITO_USER_POOL_ID }}
       COGNITO_CLIENT_IDS: ${{ vars.COGNITO_CLIENT_IDS }}
       OPENAI_SECRET_ARN: ${{ vars.OPENAI_SECRET_ARN }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
       AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
     steps:
@@ -43,7 +44,8 @@ jobs:
         run: |
           bash scripts/load-deploy-config.sh deploy/production.env \
             AWS_REGION AWS_DEPLOY_ROLE_ARN LAMBDA_ROLE_ARN BACKEND_API_URL \
-            COGNITO_USER_POOL_ID COGNITO_CLIENT_IDS OPENAI_SECRET_ARN
+            COGNITO_USER_POOL_ID COGNITO_CLIENT_IDS OPENAI_SECRET_ARN \
+            OPENAI_MODEL
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -70,6 +72,9 @@ jobs:
             "CognitoUserPoolId=$COGNITO_USER_POOL_ID"
             "CognitoClientIds=$COGNITO_CLIENT_IDS"
             "OpenAiSecretArn=$OPENAI_SECRET_ARN"
+            # sam keeps the previous value of a parameter that is not passed,
+            # so a new default in template.yaml would not reach the stack.
+            "OpenAiModel=$OPENAI_MODEL"
           )
           # sam rejects an empty "Key="; optional values are only passed when set.
           if [ -n "$ALARM_EMAIL" ]; then overrides+=("AlarmEmail=$ALARM_EMAIL"); fi

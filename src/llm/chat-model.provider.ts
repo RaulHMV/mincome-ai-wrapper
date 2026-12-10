@@ -11,6 +11,9 @@ export function createChatModel(config: AppConfigService): ChatOpenAI {
     model: config.get('OPENAI_MODEL', { infer: true }),
     temperature: config.get('OPENAI_TEMPERATURE', { infer: true }),
     maxTokens: config.get('OPENAI_MAX_OUTPUT_TOKENS', { infer: true }),
+    // gpt-6-luna only calls tools on Chat Completions with reasoning off.
+    // LangChain sends this to OpenAI's reasoning models only.
+    reasoning: { effort: 'none' },
     timeout: config.get('OPENAI_TIMEOUT_MS', { infer: true }),
     configuration: { baseURL: config.get('OPENAI_BASE_URL', { infer: true }) },
     // One retry keeps both calls inside the ~22 s budget the backend allows.

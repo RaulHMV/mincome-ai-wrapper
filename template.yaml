@@ -28,7 +28,7 @@ Parameters:
     Description: Secrets Manager secret (JSON) with the key OPENAI_API_KEY; the Lambda role must allow GetSecretValue on it.
   OpenAiModel:
     Type: String
-    Default: gpt-4o-mini
+    Default: gpt-6-luna
   ReservedConcurrency:
     Type: Number
     Default: 0

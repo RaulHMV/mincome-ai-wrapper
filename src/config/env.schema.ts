@@ -41,10 +41,13 @@ export const envSchema = z
     COGNITO_CLIENT_ID: optionalString,
 
     OPENAI_API_KEY: z.string().min(1),
-    OPENAI_MODEL: z.string().min(1).default('gpt-4o-mini'),
+    OPENAI_MODEL: z.string().min(1).default('gpt-6-luna'),
     /** Any OpenAI-compatible API (e.g. Gemini); empty uses OpenAI. */
     OPENAI_BASE_URL: optionalString.pipe(z.url().optional()),
-    OPENAI_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
+    /** Only sent when set: OpenAI does not document it for gpt-6-luna. */
+    OPENAI_TEMPERATURE: optionalString.pipe(
+      z.coerce.number<string>().min(0).max(2).optional(),
+    ),
     OPENAI_MAX_OUTPUT_TOKENS: positiveInt(800),
     OPENAI_TIMEOUT_MS: positiveInt(10_000),
 
