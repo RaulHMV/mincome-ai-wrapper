@@ -11,15 +11,16 @@ import type { McpToolsClient } from '../llm/mcp-tools.client';
 import { ChatbotFacade } from './chatbot.facade';
 import type { ChatRequestDto } from './dto/chat-request.dto';
 import type { ActionSelectorService } from './services/action-selector.service';
+import type { CategoryCatalogService } from './services/category-catalog.service';
 import type { ResponseComposerService } from './services/response-composer.service';
 import type { ToolExecutorService } from './services/tool-executor.service';
 
 const user: AuthenticatedUser = {
   sub: 'user-1',
-  username: 'ana',
   accessToken: 'token',
 };
 const tools = [{ name: 'get_balance' }] as StructuredToolInterface[];
+const categories = [{ id: 1, name: 'Comida', appliesTo: 'expense' }];
 const request: ChatRequestDto = {
   message: '¿Cuánto tengo?',
   history: [{ role: 'user', content: 'Hola' }],
@@ -33,7 +34,8 @@ function setup({ timeoutMs = 5_000 } = {}) {
         run(tools),
     ),
   };
-  const actionSelector = { selectAction: jest.fn() };
+  const categoryCatalog = { load: jest.fn().mockResolvedValue(categories) };
+  const actionSelector = { selectActions: jest.fn() };
   const toolExecutor = { execute: jest.fn() };
   const responseComposer = { compose: jest.fn() };
   const values: Record<string, unknown> = {
@@ -44,6 +46,7 @@ function setup({ timeoutMs = 5_000 } = {}) {
 
   const facade = new ChatbotFacade(
     mcpToolsClient as unknown as McpToolsClient,
+    categoryCatalog as unknown as CategoryCatalogService,
     actionSelector as unknown as ActionSelectorService,
     toolExecutor as unknown as ToolExecutorService,
     responseComposer as unknown as ResponseComposerService,
@@ -53,6 +56,7 @@ function setup({ timeoutMs = 5_000 } = {}) {
   return {
     facade,
     mcpToolsClient,
+    categoryCatalog,
     actionSelector,
     toolExecutor,
     responseComposer,
@@ -60,28 +64,96 @@ function setup({ timeoutMs = 5_000 } = {}) {
 }
 
 describe('ChatbotFacade', () => {
-  it('answers with the fixed message and skips the second call when no tool applies', async () => {
-    const { facade, actionSelector, toolExecutor, responseComposer } = setup();
-    actionSelector.selectAction.mockResolvedValue({
-      toolCall: null,
-      usage: { inputTokens: 120, outputTokens: 3 },
+  it.each([
+    ['out_of_scope', ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE],
+    ['unsupported_action', ASSISTANT_MESSAGES.UNSUPPORTED_ACTION],
+    ['regulated_advice', ASSISTANT_MESSAGES.REGULATED_ADVICE],
+  ])(
+    'answers %s with a fixed message, without the second call',
+    async (noDataReason, answer) => {
+      const { facade, actionSelector, toolExecutor, responseComposer } =
+        setup();
+      actionSelector.selectActions.mockResolvedValue({
+        toolCalls: [],
+        noDataReason,
+        usage: { inputTokens: 120, outputTokens: 3 },
+      });
+
+      const response = await facade.processQuery(user, request);
+
+      expect(response).toEqual({
+        answer,
+        strategy: 'none',
+        toolsUsed: [],
+        blocks: [],
+        usage: { inputTokens: 120, outputTokens: 3 },
+      });
+      expect(toolExecutor.execute).not.toHaveBeenCalled();
+      expect(responseComposer.compose).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets the model write a greeting, without data', async () => {
+    const { facade, actionSelector, responseComposer } = setup();
+    actionSelector.selectActions.mockResolvedValue({
+      toolCalls: [],
+      noDataReason: 'conversation',
+      usage: { inputTokens: 100, outputTokens: 5 },
+    });
+    responseComposer.compose.mockResolvedValue({
+      text: '¡Hola! Soy Piggy.',
+      usage: { inputTokens: 200, outputTokens: 10 },
     });
 
     const response = await facade.processQuery(user, request);
 
-    expect(response).toEqual({
-      answer: ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE,
+    expect(response).toMatchObject({
+      answer: '¡Hola! Soy Piggy.',
       strategy: 'none',
       toolsUsed: [],
-      usage: { inputTokens: 120, outputTokens: 3 },
     });
-    expect(toolExecutor.execute).not.toHaveBeenCalled();
-    expect(responseComposer.compose).not.toHaveBeenCalled();
+    expect(responseComposer.compose).toHaveBeenCalledWith(
+      expect.objectContaining({ results: [], noDataReason: 'conversation' }),
+    );
+  });
+
+  it('runs several tools for one question and lists each once', async () => {
+    const { facade, actionSelector, toolExecutor, responseComposer } = setup();
+    actionSelector.selectActions.mockResolvedValue({
+      toolCalls: [
+        { name: 'get_month_summary', args: { month: '2026-02' } },
+        { name: 'get_month_summary', args: { month: '2026-03' } },
+        { name: 'list_cards', args: {} },
+      ],
+      noDataReason: 'out_of_scope',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    toolExecutor.execute.mockImplementation(({ name }: { name: string }) =>
+      Promise.resolve({ toolName: name, args: {}, output: '{}', isError: false }),
+    );
+    responseComposer.compose.mockResolvedValue({
+      text: 'Listo.',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+
+    const response = await facade.processQuery(user, request);
+
+    expect(toolExecutor.execute).toHaveBeenCalledTimes(3);
+    expect(response).toMatchObject({
+      strategy: 'get_month_summary',
+      toolsUsed: ['get_month_summary', 'list_cards'],
+    });
   });
 
   it('runs the tool, composes the answer and sums the usage of both calls', async () => {
-    const { facade, mcpToolsClient, actionSelector, toolExecutor, responseComposer } =
-      setup();
+    const {
+      facade,
+      mcpToolsClient,
+      categoryCatalog,
+      actionSelector,
+      toolExecutor,
+      responseComposer,
+    } = setup();
     const toolCall = { name: 'get_balance', args: {}, id: '1' };
     const result = {
       toolName: 'get_balance',
@@ -89,8 +161,9 @@ describe('ChatbotFacade', () => {
       output: '{"netWorth":10}',
       isError: false,
     };
-    actionSelector.selectAction.mockResolvedValue({
-      toolCall,
+    actionSelector.selectActions.mockResolvedValue({
+      toolCalls: [toolCall],
+      noDataReason: 'out_of_scope',
       usage: { inputTokens: 100, outputTokens: 20 },
     });
     toolExecutor.execute.mockResolvedValue(result);
@@ -105,17 +178,22 @@ describe('ChatbotFacade', () => {
       answer: 'Tu patrimonio es de $10.00.',
       strategy: 'get_balance',
       toolsUsed: ['get_balance'],
+      blocks: [],
       usage: { inputTokens: 400, outputTokens: 60 },
     });
     expect(mcpToolsClient.withTools).toHaveBeenCalledWith(
-      { accessToken: 'token', today: '2026-03-10' },
+      expect.objectContaining({ accessToken: 'token', today: '2026-03-10' }),
       expect.any(Function),
+    );
+    expect(categoryCatalog.load).toHaveBeenCalledWith('token');
+    expect(actionSelector.selectActions).toHaveBeenCalledWith(
+      expect.objectContaining({ categories }),
     );
     expect(toolExecutor.execute).toHaveBeenCalledWith(toolCall, tools);
     expect(responseComposer.compose).toHaveBeenCalledWith(
-      expect.objectContaining({ result, today: '2026-03-10' }),
+      expect.objectContaining({ results: [result], today: '2026-03-10' }),
     );
-    const [{ history }] = actionSelector.selectAction.mock.calls[0] as [
+    const [{ history }] = actionSelector.selectActions.mock.calls[0] as [
       { history: { content: unknown }[] },
     ];
     expect(history.map((message) => message.content)).toEqual(['Hola']);
@@ -123,7 +201,7 @@ describe('ChatbotFacade', () => {
 
   it('maps model failures to upstream_error', async () => {
     const { facade, actionSelector } = setup();
-    actionSelector.selectAction.mockRejectedValue(new Error('OpenAI 500'));
+    actionSelector.selectActions.mockRejectedValue(new Error('OpenAI 500'));
 
     await expect(facade.processQuery(user, request)).rejects.toThrow(
       UpstreamError,
@@ -132,8 +210,9 @@ describe('ChatbotFacade', () => {
 
   it('keeps API errors raised by the tools', async () => {
     const { facade, actionSelector, toolExecutor } = setup();
-    actionSelector.selectAction.mockResolvedValue({
-      toolCall: { name: 'get_balance', args: {} },
+    actionSelector.selectActions.mockResolvedValue({
+      toolCalls: [{ name: 'get_balance', args: {} }],
+      noDataReason: 'out_of_scope',
       usage: { inputTokens: 1, outputTokens: 1 },
     });
     toolExecutor.execute.mockRejectedValue(new UnauthenticatedError());
@@ -145,7 +224,7 @@ describe('ChatbotFacade', () => {
 
   it('gives up with a timeout when the turn exceeds its budget', async () => {
     const { facade, actionSelector } = setup({ timeoutMs: 20 });
-    actionSelector.selectAction.mockImplementation(
+    actionSelector.selectActions.mockImplementation(
       ({ signal }: { signal: AbortSignal }) =>
         new Promise((_, reject) =>
           signal.addEventListener('abort', () =>

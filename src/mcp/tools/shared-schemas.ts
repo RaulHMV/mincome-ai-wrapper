@@ -9,8 +9,14 @@ export const isoMonthSchema = z
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
   .describe('Mes en formato YYYY-MM');
 
+// No `multipleOf(0.01)`: the tool call's JSON Schema validator checks it with
+// floating point and rejects amounts such as 19.99.
 export const positiveAmountSchema = z
   .number()
   .positive()
-  .multipleOf(0.01)
   .describe('Monto positivo con máximo dos decimales');
+
+export const nonNegativeAmountSchema = z
+  .number()
+  .nonnegative()
+  .describe('Monto de 0 o más con máximo dos decimales');

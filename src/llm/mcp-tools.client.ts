@@ -4,6 +4,7 @@ import { loadMcpTools } from '@langchain/mcp-adapters';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { FinanceApi } from '../finance/finance.api';
+import type { Block } from '../mcp/blocks';
 import { createMcpServer } from '../mcp/mcp-server.factory';
 
 const MCP_SERVER_NAME = 'mincome';
@@ -13,6 +14,8 @@ export interface McpToolsContext {
   accessToken: string;
   /** The user's today (YYYY-MM-DD), used by the tools that compute dates. */
   today: string;
+  /** Gets what each tool leaves for the user to see, in the order they run. */
+  onBlock?: (block: Block) => void;
 }
 
 /**
@@ -25,14 +28,13 @@ export class McpToolsClient {
   constructor(private readonly financeApi: FinanceApi) {}
 
   async withTools<T>(
-    { accessToken, today }: McpToolsContext,
+    { accessToken, today, onBlock }: McpToolsContext,
     callback: (tools: StructuredToolInterface[]) => Promise<T>,
   ): Promise<T> {
-    const server = createMcpServer({
-      financeApi: this.financeApi,
-      accessToken,
-      today,
-    });
+    const server = createMcpServer(
+      { financeApi: this.financeApi, accessToken, today },
+      onBlock,
+    );
     const client = new Client(MCP_CLIENT_INFO);
     const [clientTransport, serverTransport] =
       InMemoryTransport.createLinkedPair();

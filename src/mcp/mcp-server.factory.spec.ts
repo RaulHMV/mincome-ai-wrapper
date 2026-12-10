@@ -39,20 +39,20 @@ describe('createMcpServer', () => {
   });
 
   it("calls the backend with the user's token and applies schema defaults", async () => {
-    const listTransactions = jest
+    const searchMovements = jest
       .fn()
-      .mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
-    const client = await connect({ listTransactions });
+      .mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
+    const client = await connect({ searchMovements });
 
     await client.callTool({
-      name: 'list_transactions',
-      arguments: { type: 'expense' },
+      name: 'search_movements',
+      arguments: { kind: ['expense'] },
     });
 
-    expect(listTransactions).toHaveBeenCalledWith('user-token', {
-      type: 'expense',
+    expect(searchMovements).toHaveBeenCalledWith('user-token', {
+      kind: ['expense'],
       page: 1,
-      pageSize: 20,
+      pageSize: 10,
     });
   });
 
@@ -62,7 +62,8 @@ describe('createMcpServer', () => {
       .mockRejectedValue(
         new BackendRequestError(500, '/balances/summary', 'stack trace'),
       );
-    const client = await connect({ getBalanceSummary });
+    const listAccounts = jest.fn().mockResolvedValue([]);
+    const client = await connect({ getBalanceSummary, listAccounts });
 
     const result = await client.callTool({
       name: 'get_balance',
@@ -76,21 +77,29 @@ describe('createMcpServer', () => {
     });
   });
 
-  it('reports domain input errors so the model can explain them', async () => {
-    const client = await connect({
-      getBalanceSummary: jest.fn().mockResolvedValue({}),
-      listRecurringTransactions: jest.fn().mockResolvedValue([]),
-    });
+  it('passes on why the backend rejected the request so the model can explain it', async () => {
+    const projectBalance = jest.fn().mockRejectedValue(
+      new BackendRequestError(422, '/balance-projections', {
+        error: {
+          code: 'validation_error',
+          message: 'Revisa los campos marcados.',
+          fields: { date: 'Máximo un año a partir de hoy' },
+        },
+      }),
+    );
+    const client = await connect({ projectBalance });
 
     const result = await client.callTool({
       name: 'project_balance',
-      arguments: { targetDate: '2026-03-01' },
+      arguments: { date: '2030-03-01' },
     });
 
     expect(result.isError).toBe(true);
     expect(JSON.parse(textOf(result))).toEqual({
-      error: 'invalid_input',
-      message: 'targetDate must be after today.',
+      error: 'backend_request_failed',
+      status: 422,
+      message: 'Revisa los campos marcados.',
+      fields: { date: 'Máximo un año a partir de hoy' },
     });
   });
 });

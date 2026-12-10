@@ -3,13 +3,10 @@
  * Money is a number with two decimals; dates are `YYYY-MM-DD`.
  */
 
-export type FlowType = 'income' | 'expense';
-export type FlowSubtype = 'recurring' | 'variable' | 'fixed';
-export type PaymentMethod = 'cash' | 'transfer' | 'card';
 export type CardType = 'credit' | 'debit';
 export type AccountType = 'cash' | 'debit' | 'credit';
-export type Frequency = 'weekly' | 'semimonthly' | 'monthly' | 'yearly';
 export type AlertLevel = 'none' | 'warning' | 'exceeded';
+export type CategoryAppliesTo = 'income' | 'expense' | 'both';
 
 export interface Page<T> {
   items: T[];
@@ -37,6 +34,29 @@ export interface CardSummary {
   type: CardType;
 }
 
+export interface PocketSummary {
+  id: string;
+  name: string;
+  icon: string | null;
+}
+
+/** `GET /categories`. */
+export interface CategoryDto extends CategorySummary {
+  appliesTo: CategoryAppliesTo;
+  isSystem: boolean;
+  isActive: boolean;
+}
+
+/** `GET /accounts`. */
+export interface AccountDto extends AccountSummary {
+  /** Negative on credit accounts: it is debt. */
+  balance: number;
+  initialBalance: number;
+  initialBalanceDate: string;
+  isActive: boolean;
+  cards: CardSummary[];
+}
+
 /** `GET /balances/summary`. */
 export interface BalanceSummary {
   date: string;
@@ -49,35 +69,58 @@ export interface BalanceSummary {
   netWorth: number;
 }
 
-/** `GET /transactions` items. */
-export interface TransactionDto {
-  id: string | null;
+export const MOVEMENT_KINDS = [
+  'income',
+  'expense',
+  'pocketDeposit',
+  'pocketWithdrawal',
+  'transfer',
+] as const;
+
+export type MovementKind = (typeof MOVEMENT_KINDS)[number];
+
+/** `GET /movements` items: transactions, pocket movements and transfers. */
+export interface MovementDto {
+  id: string;
+  kind: MovementKind;
+  title: string;
+  amount: number;
   date: string;
   time: string | null;
-  type: FlowType;
-  subtype: FlowSubtype;
-  amount: number;
-  concept: string;
-  merchant: string | null;
-  notes: string | null;
-  paymentMethod: PaymentMethod;
-  category: CategorySummary;
+  category: CategorySummary | null;
+  icon: string | null;
+  /** On transfers, the source account. */
   account: AccountSummary;
   card: CardSummary | null;
-  recurringTransactionId: string | null;
-  alertLevel: AlertLevel;
-  createdAt: string;
-  updatedAt: string;
+  pocket: PocketSummary | null;
+  destinationAccount: AccountSummary | null;
 }
 
-export interface TransactionFilters {
+/** Totals of everything that matches the filters, not only of the page. */
+export interface MovementSummary {
+  income: number;
+  expense: number;
+  pocketDeposits: number;
+  pocketWithdrawals: number;
+  /** income − expense. */
+  balance: number;
+}
+
+/** `GET /movements`. */
+export interface MovementPage extends Page<MovementDto> {
+  summary: MovementSummary;
+}
+
+export interface MovementFilters {
+  kind?: MovementKind[];
   from?: string;
   to?: string;
-  type?: FlowType;
+  /** Concept, merchant, notes, category, account or card; ignores accents. */
+  q?: string;
   categoryId?: number;
-  accountId?: string;
-  cardId?: string;
-  search?: string;
+  accountType?: AccountType;
+  minAmount?: number;
+  maxAmount?: number;
   page?: number;
   pageSize?: number;
 }
@@ -94,6 +137,46 @@ export interface BudgetDto {
   isActive: boolean;
   effectiveFrom: string;
 }
+
+/** `GET /dashboard?month=YYYY-MM`, only the fields the tools use. */
+export interface DashboardDto {
+  month: string;
+  summary: {
+    netWorth: number;
+    freeBalance: number;
+    pocketsBalance: number;
+    pocketsInProgress: number;
+    monthExpense: number;
+    monthIncome: number;
+  };
+  credit: { used: number; limit: number };
+  netWorthHistory: { month: string; netWorth: number }[];
+}
+
+/** `GET /alerts`, the most urgent first. */
+export type AlertDto = { id: string; isRead: boolean } & (
+  | {
+      type: 'budget';
+      alertLevel: 'warning' | 'exceeded';
+      percentage: number;
+      budgetId: string;
+      category: CategorySummary;
+    }
+  | {
+      type: 'cardPayment';
+      dueDate: string;
+      daysLeft: number;
+      amount: number;
+      card: CardSummary;
+    }
+  | {
+      type: 'pocketGoal';
+      targetDate: string;
+      daysLeft: number;
+      progress: number;
+      pocket: PocketSummary;
+    }
+);
 
 /** `GET /cards`. Credit fields are null on debit cards. */
 export interface CardDto {
@@ -131,24 +214,35 @@ export interface PocketDto {
   createdAt: string;
 }
 
-/** `GET /recurring-transactions`. */
-export interface RecurringTransactionDto {
-  id: string;
-  type: FlowType;
-  subtype: FlowSubtype;
-  amount: number;
-  concept: string;
-  paymentMethod: PaymentMethod;
-  category: CategorySummary;
-  account: AccountSummary;
-  card: CardSummary | null;
-  frequency: Frequency;
-  /** Only for monthly. */
-  dayOfMonth: number | null;
-  startDate: string;
-  endDate: string | null;
-  /** null when paused or finished. */
-  nextRunDate: string | null;
-  isActive: boolean;
-  createdAt: string;
+/** `GET /calendar?month=YYYY-MM`. */
+export interface CalendarDto {
+  month: string;
+  events: {
+    date: string;
+    type: 'payment' | 'income' | 'cutoff';
+    title: string;
+    /** null on cutoffs and on card payments whose cutoff has not passed yet. */
+    amount: number | null;
+    source: { type: 'recurringTransaction' | 'card'; id: string };
+  }[];
+}
+
+export interface BalanceProjectionQuery {
+  date: string;
+  extraIncome?: number;
+  extraExpense?: number;
+  dailySaving?: number;
+}
+
+/** `GET /balance-projections`: the same numbers as the app's simulator. */
+export interface BalanceProjection {
+  date: string;
+  freeBalance: number;
+  incomeUntilDate: number;
+  paymentsUntilDate: number;
+  extraIncome: number;
+  extraExpense: number;
+  dailySaving: number;
+  savingsUntilDate: number;
+  projectedFreeBalance: number;
 }

@@ -34,6 +34,24 @@ describe('McpToolsClient', () => {
     expect(JSON.stringify(output)).toContain('42');
   });
 
+  it('hands over what each tool leaves for the user to see', async () => {
+    const projection = { date: '2026-03-31', projectedFreeBalance: 10 };
+    const client = new McpToolsClient({
+      projectBalance: jest.fn().mockResolvedValue(projection),
+    } as unknown as FinanceApi);
+    const onBlock = jest.fn();
+
+    await client.withTools({ ...context, onBlock }, async (tools) =>
+      tools
+        .find((tool) => tool.name === 'project_balance')
+        ?.invoke({ date: '2026-03-31' }),
+    );
+
+    expect(onBlock.mock.calls).toEqual([
+      [{ type: 'balanceProjection', data: projection }],
+    ]);
+  });
+
   describe('with ToolExecutorService', () => {
     const executor = new ToolExecutorService(config);
 
@@ -81,6 +99,24 @@ describe('McpToolsClient', () => {
         status: 404,
       });
     });
+
+    it.each([19.99, 1250.55, 0.07, 0])(
+      'accepts %d as an amount',
+      async (extraExpense) => {
+        const projectBalance = jest.fn().mockResolvedValue({});
+
+        const result = await run(
+          { projectBalance },
+          call('project_balance', { date: '2026-03-31', extraExpense }),
+        );
+
+        expect(result.isError).toBe(false);
+        expect(projectBalance).toHaveBeenCalledWith('user-token', {
+          date: '2026-03-31',
+          extraExpense,
+        });
+      },
+    );
 
     it('reports invalid arguments as a tool error', async () => {
       const result = await run(

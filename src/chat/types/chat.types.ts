@@ -1,9 +1,13 @@
 import type { ToolCall } from '@langchain/core/messages';
+import type { Block } from '../../mcp/blocks';
 import type { TokenUsage } from '../../llm/token-usage';
+import type { NoDataReason } from '../no-data.tool';
 
 export interface ActionSelection {
-  /** The single tool the model chose, or null when no tool applies. */
-  toolCall: ToolCall | null;
+  /** The financial tools the model chose; empty when none applies. */
+  toolCalls: ToolCall[];
+  /** Why no tool applies; only meaningful without tool calls. */
+  noDataReason: NoDataReason;
   usage: TokenUsage;
 }
 
@@ -22,9 +26,11 @@ export interface ResponseComposition {
 /** Body of `POST /v1/chat`. */
 export interface ChatResponse {
   answer: string;
-  /** The tool used, or `none` when the question did not match any tool. */
+  /** The first tool used, or `none` when no tool applied. */
   strategy: string;
   toolsUsed: string[];
+  /** Tables and charts to show with the answer (docs/bloques.md). */
+  blocks: Block[];
   usage: TokenUsage;
 }
 

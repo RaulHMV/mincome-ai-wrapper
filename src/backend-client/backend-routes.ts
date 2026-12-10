@@ -5,10 +5,15 @@
 export const BACKEND_API_PREFIX = '/api/v1';
 
 export const BACKEND_ROUTES = {
+  accounts: '/accounts',
+  alerts: '/alerts',
+  balanceProjections: '/balance-projections',
   balancesSummary: '/balances/summary',
-  transactions: '/transactions',
   budgets: '/budgets',
+  calendar: '/calendar',
   cards: '/cards',
+  categories: '/categories',
+  dashboard: '/dashboard',
+  movements: '/movements',
   pockets: '/pockets',
-  recurringTransactions: '/recurring-transactions',
 } as const;

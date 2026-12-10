@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type';
-import { ASSISTANT_MESSAGES } from '../common/constants/assistant-messages';
 import {
   ApiError,
   TimeoutError,
@@ -10,13 +9,20 @@ import {
 import { formatIsoDate } from '../common/utils/date.utils';
 import { getErrorMessage } from '../common/utils/error.utils';
 import type { AppConfigService } from '../config/app-config.type';
+import type { Block } from '../mcp/blocks';
 import { McpToolsClient } from '../llm/mcp-tools.client';
 import { sumTokenUsage } from '../llm/token-usage';
 import type { ChatRequestDto } from './dto/chat-request.dto';
+import { FIXED_REPLIES } from './no-data.tool';
 import { ActionSelectorService } from './services/action-selector.service';
+import { CategoryCatalogService } from './services/category-catalog.service';
 import { ResponseComposerService } from './services/response-composer.service';
 import { ToolExecutorService } from './services/tool-executor.service';
-import { NO_TOOL_STRATEGY, type ChatResponse } from './types/chat.types';
+import {
+  NO_TOOL_STRATEGY,
+  type ChatResponse,
+  type ToolExecutionResult,
+} from './types/chat.types';
 import { toLangChainMessages } from './utils/message-mapper';
 
 /**
@@ -32,6 +38,7 @@ export class ChatbotFacade {
 
   constructor(
     private readonly mcpToolsClient: McpToolsClient,
+    private readonly categoryCatalog: CategoryCatalogService,
     private readonly actionSelector: ActionSelectorService,
     private readonly toolExecutor: ToolExecutorService,
     private readonly responseComposer: ResponseComposerService,
@@ -73,7 +80,7 @@ export class ChatbotFacade {
     }
   }
 
-  private runTurn(
+  private async runTurn(
     user: AuthenticatedUser,
     { message, history: rawHistory, timeZone, today: requestToday }: ChatRequestDto,
     signal: AbortSignal,
@@ -82,44 +89,59 @@ export class ChatbotFacade {
       requestToday ??
       formatIsoDate(new Date(), timeZone ?? this.defaultTimeZone);
     const history = toLangChainMessages(rawHistory);
+    const categories = await this.categoryCatalog.load(user.accessToken);
+
+    const blocks: Block[] = [];
 
     return this.mcpToolsClient.withTools(
-      { accessToken: user.accessToken, today },
+      {
+        accessToken: user.accessToken,
+        today,
+        onBlock: (block) => blocks.push(block),
+      },
       async (tools) => {
-        const selection = await this.actionSelector.selectAction({
+        const selection = await this.actionSelector.selectActions({
           message,
           history,
           tools,
+          categories,
           today,
           signal,
         });
+        const { toolCalls, noDataReason } = selection;
 
-        // CU-63: no tool applies → fixed reply, and no second model call.
-        if (!selection.toolCall) {
+        // CU-63: out of scope → fixed reply, and no second model call.
+        const fixedReply = FIXED_REPLIES[noDataReason];
+        if (toolCalls.length === 0 && fixedReply) {
           return {
-            answer: ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE,
+            answer: fixedReply,
             strategy: NO_TOOL_STRATEGY,
             toolsUsed: [],
+            blocks: [],
             usage: selection.usage,
           };
         }
 
-        const result = await this.toolExecutor.execute(
-          selection.toolCall,
-          tools,
-        );
+        // One at a time: the blocks keep the order of the calls.
+        const results: ToolExecutionResult[] = [];
+        for (const call of toolCalls) {
+          results.push(await this.toolExecutor.execute(call, tools));
+        }
         const composition = await this.responseComposer.compose({
           message,
           history,
-          result,
+          results,
+          noDataReason,
           today,
           signal,
         });
+        const toolsUsed = [...new Set(results.map(({ toolName }) => toolName))];
 
         return {
           answer: composition.text,
-          strategy: result.toolName,
-          toolsUsed: [result.toolName],
+          strategy: toolsUsed[0] ?? NO_TOOL_STRATEGY,
+          toolsUsed,
+          blocks,
           usage: sumTokenUsage(selection.usage, composition.usage),
         };
       },

@@ -5,9 +5,11 @@ import {
   SystemMessage,
   type BaseMessage,
 } from '@langchain/core/messages';
+import { UpstreamError } from '../../common/errors/api-error';
 import { CHAT_MODEL } from '../../llm/chat-model.provider';
 import { buildResponseCompositionPrompt } from '../../llm/prompts/response-composition.prompt';
 import { extractTokenUsage } from '../../llm/token-usage';
+import type { NoDataReason } from '../no-data.tool';
 import type {
   ResponseComposition,
   ToolExecutionResult,
@@ -16,12 +18,14 @@ import type {
 export interface ResponseCompositionInput {
   message: string;
   history: BaseMessage[];
-  result: ToolExecutionResult;
+  /** Empty when no tool applied. */
+  results: ToolExecutionResult[];
+  noDataReason: NoDataReason;
   today: string;
   signal?: AbortSignal;
 }
 
-/** Step 2 (CU-61): writes the answer using only the JSON returned by the tool. */
+/** Step 2 (CU-61): writes the answer using only the JSON returned by the tools. */
 @Injectable()
 export class ResponseComposerService {
   constructor(@Inject(CHAT_MODEL) private readonly model: BaseChatModel) {}
@@ -29,7 +33,8 @@ export class ResponseComposerService {
   async compose({
     message,
     history,
-    result,
+    results,
+    noDataReason,
     today,
     signal,
   }: ResponseCompositionInput): Promise<ResponseComposition> {
@@ -37,21 +42,31 @@ export class ResponseComposerService {
       [
         new SystemMessage(buildResponseCompositionPrompt(today)),
         ...history,
-        new HumanMessage(buildUserPayload(message, result)),
+        new HumanMessage(
+          [
+            `Mensaje del usuario:\n${message}`,
+            results.length > 0
+              ? `Datos consultados:\n${results.map(describeResult).join('\n\n')}`
+              : `No se consultaron datos. Motivo: ${noDataReason}`,
+          ].join('\n\n'),
+        ),
       ],
       { signal },
     );
 
-    return { text: response.text.trim(), usage: extractTokenUsage(response) };
+    const text = response.text.trim();
+    if (!text) {
+      // The backend rejects an empty answer; this way it returns the query.
+      throw new UpstreamError();
+    }
+    return { text, usage: extractTokenUsage(response) };
   }
 }
 
-function buildUserPayload(
-  message: string,
-  { toolName, args, output }: ToolExecutionResult,
-): string {
-  return [
-    `Pregunta del usuario:\n${message}`,
-    `Resultado de la herramienta (JSON):\n${JSON.stringify({ tool: toolName, args, result: output })}`,
-  ].join('\n\n');
+function describeResult({
+  toolName,
+  args,
+  output,
+}: ToolExecutionResult): string {
+  return `${toolName} ${JSON.stringify(args)}:\n${output}`;
 }

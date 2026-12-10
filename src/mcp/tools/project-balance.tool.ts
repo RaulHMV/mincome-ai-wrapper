@@ -1,44 +1,27 @@
-import { z } from 'zod';
-import { projectBalance } from '../../finance/balance-projection';
-import { isoDateSchema, positiveAmountSchema } from './shared-schemas';
+import { isoDateSchema, nonNegativeAmountSchema } from './shared-schemas';
 import { defineTool } from './tool.types';
-
-const MAX_HYPOTHETICAL_ITEMS = 20;
 
 export const projectBalanceTool = defineTool({
   name: 'project_balance',
   description:
-    'Proyecta el saldo a una fecha futura aplicando los ingresos y gastos recurrentes activos y, opcionalmente, partidas hipotéticas ("¿qué pasa si gano, gasto o ahorro X?"). Es una estimación; no modifica datos reales.',
+    'Proyecta el saldo libre a una fecha (de hoy a un año) con los ingresos y pagos programados, incluidos los de tarjeta, y opcionalmente dinero extra, un gasto o un ahorro diario hipotéticos. Úsala para "¿me alcanza para…?" y "¿qué pasa si…?". Da el mismo número que el simulador; es una estimación y no modifica datos.',
   inputSchema: {
-    targetDate: isoDateSchema.describe('Fecha futura a proyectar'),
-    hypotheticalItems: z
-      .array(
-        z.object({
-          type: z.enum(['income', 'expense', 'saving']),
-          amount: positiveAmountSchema,
-          date: isoDateSchema
-            .optional()
-            .describe('Fecha de la partida; mañana si se omite'),
-          description: z.string().max(120).optional(),
-        }),
-      )
-      .max(MAX_HYPOTHETICAL_ITEMS)
-      .default([]),
+    date: isoDateSchema.describe('Fecha a proyectar'),
+    extraIncome: nonNegativeAmountSchema
+      .optional()
+      .describe('Dinero extra que recibiría'),
+    extraExpense: nonNegativeAmountSchema
+      .optional()
+      .describe('Gasto o compra que haría una sola vez'),
+    dailySaving: nonNegativeAmountSchema
+      .optional()
+      .describe('Ahorro por día desde hoy hasta la fecha'),
   },
-  execute: async (
-    { financeApi, accessToken, today },
-    { targetDate, hypotheticalItems },
-  ) => {
-    const [summary, recurring] = await Promise.all([
-      financeApi.getBalanceSummary(accessToken, today),
-      financeApi.listRecurringTransactions(accessToken),
-    ]);
-    return projectBalance({
-      summary,
-      recurring,
-      today,
-      targetDate,
-      hypotheticalItems,
-    });
+  execute: async ({ financeApi, accessToken }, query) => {
+    const projection = await financeApi.projectBalance(accessToken, query);
+    return {
+      data: projection,
+      block: { type: 'balanceProjection', data: projection },
+    };
   },
 });
