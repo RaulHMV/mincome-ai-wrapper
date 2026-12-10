@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
+    "eval": "node --env-file-if-exists=.env --experimental-vm-modules ./node_modules/jest/bin/jest.js --config evals/jest.config.json",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "build:lambda": "nest build && node scripts/bundle-lambda.mjs",
     "test:lambda-bundle": "npm run build:lambda && node scripts/test-lambda-bundle.mjs"
