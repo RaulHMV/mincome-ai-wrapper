@@ -157,50 +157,26 @@ El `Dockerfile` sigue disponible para correrlo en un contenedor local (`node dis
 | `npm run build:lambda` | `nest build` + esbuild → `dist-lambda/lambda.js` |
 | `npm run test:lambda-bundle` | Construye el paquete y lo prueba sin `node_modules` con eventos v2.0 |
 
-## Despliegue (AWS SAM)
+## Despliegue (Terraform)
 
-`template.yaml` crea la función `mincome-ai-wrapper` (Timeout 28 s, 1024 MB, alias `live`, sin VPC ni eventos), su log group y las alarmas de `Errors` y `Throttles` (SNS con correo opcional). `sam build` usa el `Makefile` (`BuildMethod: makefile`).
+Sin CloudFormation ni SAM. La función `mincome-ai-wrapper` (Timeout 28 s, 1024 MB, alias `live`, sin VPC ni eventos), su log group, sus alarmas de `Errors` y `Throttles` y su configuración (la URL del backend, Cognito, el secreto y el modelo de OpenAI) las crea **Terraform en el repo `mincome-backend`** (`terraform/ai-wrapper.tf`, workflow *Infra*). Aquí solo se despliega el código.
 
-| Parámetro SAM | Origen |
-| --- | --- |
-| `LambdaRoleArn` | Rol `mincome-ai-wrapper-lambda` de Terraform (logs + leer el secreto de OpenAI) |
-| `BackendApiUrl` | URL base de la HTTP API del backend, sin `/api/v1` |
-| `CognitoUserPoolId`, `CognitoClientIds` | User pool y app clients |
-| `OpenAiSecretArn` | Secreto JSON con la llave `OPENAI_API_KEY`. La Lambda lo lee en cada cold start: al cambiar la llave no hay que redesplegar (las instancias nuevas la toman; para forzarlo, vuelve a correr Deploy) |
-| `OpenAiModel` | Default `gpt-4o-mini` |
-| `ReservedConcurrency` | Default `0` (sin reserva) |
-| `LogRetentionDays` | Default `30` |
-| `AlarmEmail` | Default vacío (alarmas sin notificación) |
+El workflow `deploy.yml` (push a `main` o manual, ambiente `production`, OIDC):
 
-Salidas: `FunctionName` y `FunctionAliasArn` (`…:live`), que va al parámetro `AiFunctionArn` del backend (`AI_FUNCTION_ARN`).
+1. `npm run build:lambda` y `aws lambda update-function-code --publish`: sube el paquete (solo `lambda.js`, su source map y las licencias) y publica una versión nueva.
+2. Prueba esa versión con un evento v2.0 `GET /v1/health` (el mismo tipo de evento que manda el backend) y exige `statusCode` 200.
+3. Solo si pasa, mueve el alias `live`, que es el que invoca el backend (`AI_FUNCTION_ARN`). Si la prueba falla, `live` no se mueve.
 
-Manual:
+Antes hay que haber corrido **Infra** en `mincome-backend`, que crea la función con un código de relleno. La llave de OpenAI está en el secreto `mincome/ai-wrapper/openai` (JSON con `OPENAI_API_KEY`): la Lambda lo lee en cada cold start, así que al cambiar la llave no hay que redesplegar (las instancias nuevas la toman). Para cambiar el modelo, `OPENAI_BASE_URL` u otra variable de entorno, cambia la variable de Terraform y corre **Infra**; entra con el siguiente Deploy.
 
-```bash
-sam validate --lint
-sam build
-sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUserPoolId=… CognitoClientIds=a,b OpenAiSecretArn=…
-```
+Regresar a una versión anterior: `aws lambda update-alias --function-name mincome-ai-wrapper --name live --function-version <versión>`.
 
 ### GitHub Actions
 
 - `ci.yml` (PR y push): lint, typecheck, test, build y `test:lambda-bundle`.
-- `deploy.yml` (push a `main` o manual, ambiente `production`, OIDC): `sam validate --lint`, `sam build`, `sam deploy` y una prueba de humo que invoca el alias `live` con un evento v2.0 `GET /v1/health` y exige `statusCode` 200.
+- `deploy.yml`: lo de arriba.
 
-Configuración de `production`. En [`deploy/production.env`](deploy/production.env) solo hay que llenar `AWS_ACCOUNT_ID` (los 12 dígitos de la cuenta; ninguno de esos valores es secreto). El rol de despliegue se deriva de la cuenta, y lo demás lo publican en SSM Parameter Store (`/mincome/production/*`) Terraform y el deploy del backend, así que antes hay que haber corrido **Infra** y **Deploy** en `mincome-backend`. `scripts/load-ssm-config.sh` lo lee en el job. Una variable del ambiente `production` en GitHub con el mismo nombre tiene prioridad (en repos de cuenta personal solo el dueño puede editar ambientes).
-
-| Variable | Uso |
-| --- | --- |
-| `AWS_ACCOUNT_ID` | Cuenta de AWS; de ahí sale `AWS_DEPLOY_ROLE_ARN` (rol `mincome-ai-wrapper-deploy`, que asume el workflow por OIDC) |
-| `AWS_REGION` | Región |
-| `LAMBDA_ROLE_ARN` | → `LambdaRoleArn` |
-| `BACKEND_API_URL` | → `BackendApiUrl` |
-| `COGNITO_USER_POOL_ID` | → `CognitoUserPoolId` |
-| `COGNITO_CLIENT_IDS` | → `CognitoClientIds` (separados por coma) |
-| `OPENAI_SECRET_ARN` | → `OpenAiSecretArn` |
-| `ALARM_EMAIL` | → `AlarmEmail` (puede ir vacía) |
-
-El rol de despliegue necesita, además de CloudFormation/Lambda/S3/SNS/CloudWatch/Logs, `iam:PassRole` sobre `LAMBDA_ROLE_ARN`, `secretsmanager:GetSecretValue` sobre el secreto de OpenAI (la referencia dinámica se resuelve al desplegar) y `lambda:InvokeFunction` sobre la función para la prueba de humo.
+Configuración de `production`: en [`deploy/production.env`](deploy/production.env) solo hay que llenar `AWS_ACCOUNT_ID` (los 12 dígitos de la cuenta; no es secreto). El rol de despliegue (`mincome-ai-wrapper-deploy`, que asume el workflow por OIDC) se deriva de la cuenta, y solo puede subir código, publicar versiones, invocar y mover el alias de esta función. Una variable del ambiente `production` con el mismo nombre que una clave (`AWS_REGION`, `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`) tiene prioridad.
 
 ## Estructura
 
