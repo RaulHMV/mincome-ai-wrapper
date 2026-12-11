@@ -26,7 +26,14 @@ export function createMcpServer(context: ToolContext): McpServer {
       {
         description: tool.description,
         inputSchema: tool.inputSchema,
-        annotations: { readOnlyHint: true },
+        annotations:
+          tool.readOnly === false
+            ? {
+                readOnlyHint: false,
+                destructiveHint: false,
+                idempotentHint: false,
+              }
+            : { readOnlyHint: true },
       },
       (input: Record<string, unknown>) => runTool(tool, context, input),
     );

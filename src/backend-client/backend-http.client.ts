@@ -7,8 +7,8 @@ import { BACKEND_API_PREFIX } from './backend-routes';
 import { buildUrl } from './url.utils';
 
 /**
- * Read-only HTTP client for mincome-backend's public API. Every call carries
- * the end user's JWT, so the backend authorizes it as that user (RNF2, RNF3).
+ * HTTP client for mincome-backend's public API. Every call carries the end
+ * user's JWT, so the backend authorizes it as that user (RNF2, RNF3).
  */
 @Injectable()
 export class BackendHttpClient {
@@ -36,7 +36,34 @@ export class BackendHttpClient {
       },
       signal: AbortSignal.timeout(this.timeoutMs),
     });
+    return this.readJson<T>(response, path);
+  }
 
+  /**
+   * Writes need an `Idempotency-Key`: the backend refuses a POST that moves
+   * money without one. Never retried here.
+   */
+  async post<T>(
+    path: string,
+    accessToken: string,
+    body: unknown,
+    idempotencyKey: string,
+  ): Promise<T> {
+    const response = await fetch(buildUrl(this.baseUrl, path), {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    return this.readJson<T>(response, path);
+  }
+
+  private async readJson<T>(response: Response, path: string): Promise<T> {
     if (!response.ok) {
       throw new BackendRequestError(
         response.status,

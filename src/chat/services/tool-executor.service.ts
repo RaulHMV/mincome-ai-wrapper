@@ -69,7 +69,9 @@ export class ToolExecutorService {
 
       return {
         ...base,
-        output: payload ? JSON.stringify(payload) : toErrorOutput('invalid_input'),
+        output: payload
+          ? JSON.stringify(payload)
+          : toErrorOutput('invalid_input'),
         isError: true,
       };
     }

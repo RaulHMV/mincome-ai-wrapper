@@ -15,6 +15,8 @@ export interface FinancialTool<TShape extends z.ZodRawShape = z.ZodRawShape> {
   /** Read by the model to decide when to call the tool. */
   description: string;
   inputSchema: TShape;
+  /** False for the tools that write. Defaults to true (read-only). */
+  readOnly?: boolean;
   execute(
     context: ToolContext,
     input: z.infer<z.ZodObject<TShape>>,

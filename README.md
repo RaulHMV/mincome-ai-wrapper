@@ -84,7 +84,7 @@ Servidor MCP por Streamable HTTP sin estado (`enableJsonResponse`), con las mism
 
 ## Herramientas MCP
 
-De solo lectura (`readOnlyHint`), `snake_case` verbo + objeto, una por archivo en `src/mcp/tools`. Llaman a `BACKEND_API_URL` + `/api/v1` con el JWT del usuario (`src/backend-client/backend-routes.ts`):
+Todas de solo lectura (`readOnlyHint`) salvo `create_transaction`; `snake_case` verbo + objeto, una por archivo en `src/mcp/tools`. Llaman a `BACKEND_API_URL` + `/api/v1` con el JWT del usuario (`src/backend-client/backend-routes.ts`):
 
 | Herramienta | Llamada(s) al backend | Qué hace |
 | --- | --- | --- |
@@ -94,7 +94,20 @@ De solo lectura (`readOnlyHint`), `snake_case` verbo + objeto, una por archivo e
 | `list_cards` | `GET /cards` | Tarjetas, corte, pago y crédito disponible |
 | `list_pockets` | `GET /pockets` | Apartados y su avance |
 | `recommend_card` | `GET /cards` + cálculo (`src/finance/card-recommendation.ts`) | Tarjeta de crédito activa con crédito suficiente y más días hasta su fecha de pago |
+| `create_transaction` | `GET /categories` + `GET /accounts` + `POST /transactions` | Registra un gasto o ingreso que cuenta el usuario ("compré tacos por 250"). Ver abajo |
 | `project_balance` | `GET /balances/summary` + `GET /recurring-transactions` + cálculo (`src/finance/balance-projection.ts`) | Aplica los recurrentes activos y partidas hipotéticas hasta la fecha meta (estimación, máx. ~10 años) |
+
+### Registrar movimientos por el chat
+
+`create_transaction` es la única que escribe. Recibe **nombres** (categoría, cuenta, tarjeta) y resuelve los ids por dentro (`src/finance/transaction-draft.ts`), porque cada turno del chat llama una sola herramienta.
+
+1. **Primera llamada, `confirmed=false`:** no guarda nada. Devuelve `needs_confirmation` con un resumen, o `needs_input` con las opciones si falta o es ambigua la categoría, la cuenta o la tarjeta. Si el usuario dijo "tacos por 250" y solo tiene una cuenta de efectivo, no pregunta nada más que si lo registra.
+2. **El usuario acepta ("sí"):** el modelo la llama otra vez con `confirmed=true` y los mismos datos, y se hace `POST /transactions` como el usuario (su token, con `Idempotency-Key`). Devuelve `created` y, si rebasó un presupuesto, `budgetAlert`.
+3. **El backend la rechaza** (saldo insuficiente, validación): `rejected` con su mensaje en español; no se guardó.
+
+Reglas del backend que respeta: efectivo va a una cuenta de efectivo, transferencia a una de débito, tarjeta a la cuenta de la tarjeta, y un ingreso nunca entra con tarjeta. El subtipo siempre es `variable`; recurrentes y fijos se dan de alta en la app.
+
+**La confirmación la pide el prompt, no el código.** El código garantiza que sin `confirmed=true` no se escribe nada, pero no puede comprobar que el usuario de verdad dijo "sí". Si eso importa más adelante, la alternativa es que el front muestre un bloque de confirmación y mande el "sí" como acción propia.
 
 Para agregar una: crear `src/mcp/tools/<verbo>-<objeto>.tool.ts` con `defineTool(...)` y añadirla a `FINANCIAL_TOOLS`.
 

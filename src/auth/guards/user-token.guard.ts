@@ -39,7 +39,11 @@ export class UserTokenGuard implements CanActivate {
 
     try {
       const payload = await this.verifier.verify(accessToken);
-      request.user = { sub: payload.sub, username: payload.username, accessToken };
+      request.user = {
+        sub: payload.sub,
+        username: payload.username,
+        accessToken,
+      };
       return true;
     } catch {
       throw new UnauthenticatedError();

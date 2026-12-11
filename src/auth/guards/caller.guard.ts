@@ -15,7 +15,8 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 export const INTERNAL_API_KEY_HEADER = 'x-internal-api-key';
 
-export type CallerAuthMode = 'api-key' | 'lambda-iam' | 'development' | 'closed';
+export type CallerAuthMode =
+  'api-key' | 'lambda-iam' | 'development' | 'closed';
 
 export interface CallerGuardSettings {
   internalApiKey?: string;

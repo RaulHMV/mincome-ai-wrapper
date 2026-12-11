@@ -75,7 +75,12 @@ export class ChatbotFacade {
 
   private runTurn(
     user: AuthenticatedUser,
-    { message, history: rawHistory, timeZone, today: requestToday }: ChatRequestDto,
+    {
+      message,
+      history: rawHistory,
+      timeZone,
+      today: requestToday,
+    }: ChatRequestDto,
     signal: AbortSignal,
   ): Promise<ChatResponse> {
     const today =
