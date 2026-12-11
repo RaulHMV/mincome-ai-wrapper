@@ -118,10 +118,7 @@ describe('projectBalance', () => {
   it.each([
     ['2026-03-10', []],
     ['2036-12-31', []],
-    [
-      '2026-04-30',
-      [{ type: 'income' as const, amount: 1, date: '2026-05-01' }],
-    ],
+    ['2026-04-30', [{ type: 'income' as const, amount: 1, date: '2026-05-01' }]],
   ])('rejects target %s with items %j', (targetDate, hypotheticalItems) => {
     expect(() =>
       projectBalance({

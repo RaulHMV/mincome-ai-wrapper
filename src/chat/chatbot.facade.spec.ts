@@ -80,13 +80,8 @@ describe('ChatbotFacade', () => {
   });
 
   it('runs the tool, composes the answer and sums the usage of both calls', async () => {
-    const {
-      facade,
-      mcpToolsClient,
-      actionSelector,
-      toolExecutor,
-      responseComposer,
-    } = setup();
+    const { facade, mcpToolsClient, actionSelector, toolExecutor, responseComposer } =
+      setup();
     const toolCall = { name: 'get_balance', args: {}, id: '1' };
     const result = {
       toolName: 'get_balance',
@@ -153,7 +148,9 @@ describe('ChatbotFacade', () => {
     actionSelector.selectAction.mockImplementation(
       ({ signal }: { signal: AbortSignal }) =>
         new Promise((_, reject) =>
-          signal.addEventListener('abort', () => reject(new Error('aborted'))),
+          signal.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          ),
         ),
     );
 

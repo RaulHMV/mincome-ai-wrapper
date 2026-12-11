@@ -150,30 +150,15 @@ export function projectBalance({
     switch (item.type) {
       case 'income':
         totals.hypotheticalIncome += cents;
-        movements.push({
-          date,
-          freeCents: cents,
-          creditCents: 0,
-          pocketsCents: 0,
-        });
+        movements.push({ date, freeCents: cents, creditCents: 0, pocketsCents: 0 });
         break;
       case 'expense':
         totals.hypotheticalExpenses += cents;
-        movements.push({
-          date,
-          freeCents: -cents,
-          creditCents: 0,
-          pocketsCents: 0,
-        });
+        movements.push({ date, freeCents: -cents, creditCents: 0, pocketsCents: 0 });
         break;
       case 'saving':
         totals.hypotheticalSavings += cents;
-        movements.push({
-          date,
-          freeCents: -cents,
-          creditCents: 0,
-          pocketsCents: cents,
-        });
+        movements.push({ date, freeCents: -cents, creditCents: 0, pocketsCents: cents });
         break;
     }
   }

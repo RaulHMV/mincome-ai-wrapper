@@ -29,12 +29,7 @@ const today = '2026-03-10';
 const cards = [
   card({ id: 'a', nextDueDate: '2026-04-05', availableCredit: 5000 }),
   card({ id: 'b', nextDueDate: '2026-03-25', availableCredit: 20000 }),
-  card({
-    id: 'debit',
-    type: 'debit',
-    nextDueDate: null,
-    availableCredit: null,
-  }),
+  card({ id: 'debit', type: 'debit', nextDueDate: null, availableCredit: null }),
   card({ id: 'inactive', isActive: false, nextDueDate: '2026-04-30' }),
   card({ id: 'e', nextDueDate: '2026-04-05', availableCredit: 8000 }),
 ];

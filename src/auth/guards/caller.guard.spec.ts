@@ -34,17 +34,17 @@ describe('CallerGuard', () => {
     [{ nodeEnv: 'development' }, 'development'],
     [{}, 'closed'],
   ] as const)('resolves %j to %s', (settings, mode) => {
-    expect(resolveCallerAuthMode({ nodeEnv: 'production', ...settings })).toBe(
-      mode,
-    );
+    expect(
+      resolveCallerAuthMode({ nodeEnv: 'production', ...settings }),
+    ).toBe(mode);
   });
 
   it('requires the internal API key when it is configured', () => {
     const guard = guardWith({ INTERNAL_API_KEY: KEY });
 
-    expect(guard.canActivate(contextWith({ 'x-internal-api-key': KEY }))).toBe(
-      true,
-    );
+    expect(
+      guard.canActivate(contextWith({ 'x-internal-api-key': KEY })),
+    ).toBe(true);
     expect(() =>
       guard.canActivate(contextWith({ 'x-internal-api-key': 'wrong' })),
     ).toThrow(UnauthenticatedError);
