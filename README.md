@@ -187,11 +187,11 @@ sam deploy --parameter-overrides LambdaRoleArn=… BackendApiUrl=… CognitoUser
 - `ci.yml` (PR y push): lint, typecheck, test, build y `test:lambda-bundle`.
 - `deploy.yml` (push a `main` o manual, ambiente `production`, OIDC): `sam validate --lint`, `sam build`, `sam deploy` y una prueba de humo que invoca el alias `live` con un evento v2.0 `GET /v1/health` y exige `statusCode` 200.
 
-Configuración de `production`. Los valores ya están en [`deploy/production.env`](deploy/production.env) (ninguno es secreto); `scripts/load-deploy-config.sh` los carga en el job. Una variable del ambiente `production` en GitHub con el mismo nombre tiene prioridad, así que no hace falta configurar nada en GitHub (en repos de cuenta personal solo el dueño puede editar ambientes).
+Configuración de `production`. En [`deploy/production.env`](deploy/production.env) solo hay que llenar `AWS_ACCOUNT_ID` (los 12 dígitos de la cuenta; ninguno de esos valores es secreto). El rol de despliegue se deriva de la cuenta, y lo demás lo publican en SSM Parameter Store (`/mincome/production/*`) Terraform y el deploy del backend, así que antes hay que haber corrido **Infra** y **Deploy** en `mincome-backend`. `scripts/load-ssm-config.sh` lo lee en el job. Una variable del ambiente `production` en GitHub con el mismo nombre tiene prioridad (en repos de cuenta personal solo el dueño puede editar ambientes).
 
 | Variable | Uso |
 | --- | --- |
-| `AWS_DEPLOY_ROLE_ARN` | Rol que asume el workflow por OIDC |
+| `AWS_ACCOUNT_ID` | Cuenta de AWS; de ahí sale `AWS_DEPLOY_ROLE_ARN` (rol `mincome-ai-wrapper-deploy`, que asume el workflow por OIDC) |
 | `AWS_REGION` | Región |
 | `LAMBDA_ROLE_ARN` | → `LambdaRoleArn` |
 | `BACKEND_API_URL` | → `BackendApiUrl` |

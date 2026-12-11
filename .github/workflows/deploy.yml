@@ -40,10 +40,13 @@ jobs:
       # variable, so the deploy also works in repos where nobody can edit the
       # environment (personal-account repos: only the owner can).
       - name: Load production config
+        run: bash scripts/load-deploy-config.sh deploy/production.env AWS_REGION AWS_ACCOUNT_ID
+      # terraform/bootstrap of mincome-backend created the role with this name.
+      - name: Deploy role
         run: |
-          bash scripts/load-deploy-config.sh deploy/production.env \
-            AWS_REGION AWS_DEPLOY_ROLE_ARN LAMBDA_ROLE_ARN BACKEND_API_URL \
-            COGNITO_USER_POOL_ID COGNITO_CLIENT_IDS OPENAI_SECRET_ARN
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ]; then
+            echo "AWS_DEPLOY_ROLE_ARN=arn:aws:iam::${AWS_ACCOUNT_ID}:role/mincome-ai-wrapper-deploy" >>"$GITHUB_ENV"
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -56,6 +59,13 @@ jobs:
           role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: mincome-ai-wrapper-deploy-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
+
+      # Published by the backend repo: Terraform (Infra workflow) and the
+      # backend Deploy, which writes BACKEND_API_URL.
+      - name: Load the infrastructure config
+        run: |
+          bash scripts/load-ssm-config.sh \
+            LAMBDA_ROLE_ARN BACKEND_API_URL COGNITO_USER_POOL_ID COGNITO_CLIENT_IDS OPENAI_SECRET_ARN
 
       # The package was already tested in CI (npm run test:lambda-bundle).
       - run: npm ci
