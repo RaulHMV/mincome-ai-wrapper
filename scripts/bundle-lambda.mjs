@@ -3,7 +3,7 @@
 // drops.
 //
 //   npm run build:lambda                # writes the package to dist-lambda/
-//   node scripts/bundle-lambda.mjs DIR  # what `sam build` runs (Makefile)
+//   node scripts/bundle-lambda.mjs DIR  # into another folder
 //
 // It bundles the output of `nest build` (dist/), not the .ts files: esbuild
 // does not emit the decorator metadata (emitDecoratorMetadata) that Nest's
