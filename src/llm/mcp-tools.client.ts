@@ -10,7 +10,7 @@ const MCP_SERVER_NAME = 'mincome';
 const MCP_CLIENT_INFO = { name: 'mincome-ai-wrapper', version: '0.2.0' };
 
 export interface McpToolsContext {
-  accessToken: string;
+  idToken: string;
   /** The user's today (YYYY-MM-DD), used by the tools that compute dates. */
   today: string;
 }
@@ -25,12 +25,12 @@ export class McpToolsClient {
   constructor(private readonly financeApi: FinanceApi) {}
 
   async withTools<T>(
-    { accessToken, today }: McpToolsContext,
+    { idToken, today }: McpToolsContext,
     callback: (tools: StructuredToolInterface[]) => Promise<T>,
   ): Promise<T> {
     const server = createMcpServer({
       financeApi: this.financeApi,
-      accessToken,
+      idToken,
       today,
     });
     const client = new Client(MCP_CLIENT_INFO);

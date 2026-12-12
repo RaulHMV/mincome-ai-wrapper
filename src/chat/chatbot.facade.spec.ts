@@ -17,7 +17,7 @@ import type { ToolExecutorService } from './services/tool-executor.service';
 const user: AuthenticatedUser = {
   sub: 'user-1',
   username: 'ana',
-  accessToken: 'token',
+  idToken: 'token',
 };
 const tools = [{ name: 'get_balance' }] as StructuredToolInterface[];
 const request: ChatRequestDto = {
@@ -108,7 +108,7 @@ describe('ChatbotFacade', () => {
       usage: { inputTokens: 400, outputTokens: 60 },
     });
     expect(mcpToolsClient.withTools).toHaveBeenCalledWith(
-      { accessToken: 'token', today: '2026-03-10' },
+      { idToken: 'token', today: '2026-03-10' },
       expect.any(Function),
     );
     expect(toolExecutor.execute).toHaveBeenCalledWith(toolCall, tools);

@@ -18,6 +18,34 @@ export interface Page<T> {
   total: number;
 }
 
+/** `GET /categories`. */
+export interface CategoryDto extends CategorySummary {
+  appliesTo: 'income' | 'expense' | 'both';
+  isActive: boolean;
+}
+
+/** `GET /accounts`: cash, debit accounts and each credit card's account. */
+export interface AccountDto extends AccountSummary {
+  isActive: boolean;
+  cards: CardSummary[];
+}
+
+/** Body of `POST /transactions`. */
+export interface CreateTransactionBody {
+  type: FlowType;
+  subtype: FlowSubtype;
+  categoryId: number;
+  amount: number;
+  date: string;
+  time: string | null;
+  concept: string;
+  merchant: string | null;
+  notes: string | null;
+  paymentMethod: PaymentMethod;
+  cardId: string | null;
+  accountId: string | null;
+}
+
 export interface CategorySummary {
   id: number;
   name: string;

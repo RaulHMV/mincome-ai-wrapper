@@ -35,7 +35,7 @@ export const envSchema = z
     BACKEND_TIMEOUT_MS: positiveInt(8_000),
 
     COGNITO_USER_POOL_ID: z.string().min(1),
-    /** App client ids accepted as the access token's `client_id`, comma separated. */
+    /** App client ids accepted as the ID token's `aud`, comma separated. */
     COGNITO_CLIENT_IDS: commaSeparatedList,
     /** Deprecated single client id, still accepted. */
     COGNITO_CLIENT_ID: optionalString,
