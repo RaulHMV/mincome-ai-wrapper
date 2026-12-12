@@ -25,14 +25,14 @@ export class BackendHttpClient {
 
   async get<T>(
     path: string,
-    accessToken: string,
+    idToken: string,
     query?: QueryParams,
   ): Promise<T> {
     const response = await fetch(buildUrl(this.baseUrl, path, query), {
       method: 'GET',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${idToken}`,
       },
       signal: AbortSignal.timeout(this.timeoutMs),
     });
@@ -45,7 +45,7 @@ export class BackendHttpClient {
    */
   async post<T>(
     path: string,
-    accessToken: string,
+    idToken: string,
     body: unknown,
     idempotencyKey: string,
   ): Promise<T> {
@@ -53,7 +53,7 @@ export class BackendHttpClient {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${idToken}`,
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },

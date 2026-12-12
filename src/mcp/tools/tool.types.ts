@@ -4,7 +4,7 @@ import type { FinanceApi } from '../../finance/finance.api';
 /** Everything a tool needs to act on behalf of the authenticated user. */
 export interface ToolContext {
   financeApi: FinanceApi;
-  accessToken: string;
+  idToken: string;
   /** The user's today (YYYY-MM-DD). */
   today: string;
 }

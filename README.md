@@ -36,7 +36,7 @@ Colección de Insomnia con producción (invocación de la Lambda con AWS IAM) y 
 | Quién | Cómo |
 | --- | --- |
 | El llamador (backend) | En AWS: el permiso IAM `lambda:InvokeFunction`. En local: header `x-internal-api-key: <INTERNAL_API_KEY>`. Si `INTERNAL_API_KEY` está definida se exige siempre (comparación de tiempo constante); sin ella y fuera de Lambda se rechaza todo, salvo con `NODE_ENV=development`. |
-| El usuario | `x-user-authorization: Bearer <access token de Cognito>`, verificado con `aws-jwt-verify` (user pool + `COGNITO_CLIENT_IDS`). La identidad nunca sale del body. |
+| El usuario | `x-user-authorization: Bearer <ID token de Cognito>`, verificado con `aws-jwt-verify` (user pool + `COGNITO_CLIENT_IDS`). La identidad nunca sale del body. |
 
 ### `POST /v1/chat` → 200
 
@@ -153,7 +153,7 @@ Prueba directa:
 curl -X POST http://localhost:3001/v1/chat \
   -H "content-type: application/json" \
   -H "x-internal-api-key: $INTERNAL_API_KEY" \
-  -H "x-user-authorization: Bearer $ACCESS_TOKEN" \
+  -H "x-user-authorization: Bearer $ID_TOKEN" \
   -d '{"message":"¿Cuál es mi saldo?"}'
 ```
 

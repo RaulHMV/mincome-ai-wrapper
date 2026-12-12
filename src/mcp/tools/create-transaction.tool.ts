@@ -69,12 +69,12 @@ export const createTransactionTool = defineTool({
       .describe('true solo después de que el usuario aceptó el resumen'),
   },
   execute: async (
-    { financeApi, accessToken, today },
+    { financeApi, idToken, today },
     { confirmed, date, ...fields },
   ) => {
     const [categories, accounts] = await Promise.all([
-      financeApi.listCategories(accessToken, fields.type),
-      financeApi.listAccounts(accessToken),
+      financeApi.listCategories(idToken, fields.type),
+      financeApi.listAccounts(idToken),
     ]);
     const resolution = resolveDraft(
       { ...fields, date: date ?? today },
@@ -94,7 +94,7 @@ export const createTransactionTool = defineTool({
 
     try {
       const created = await financeApi.createTransaction(
-        accessToken,
+        idToken,
         resolution.body,
       );
       return {

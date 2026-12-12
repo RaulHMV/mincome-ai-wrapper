@@ -10,6 +10,6 @@ export const listBudgetStatusTool = defineTool({
       .optional()
       .describe('Mes en formato YYYY-MM; el mes actual si se omite'),
   },
-  execute: ({ financeApi, accessToken }, { month }) =>
-    financeApi.listBudgets(accessToken, month),
+  execute: ({ financeApi, idToken }, { month }) =>
+    financeApi.listBudgets(idToken, month),
 });

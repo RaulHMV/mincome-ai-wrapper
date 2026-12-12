@@ -84,7 +84,7 @@ export class ChatbotFacade {
     const history = toLangChainMessages(rawHistory);
 
     return this.mcpToolsClient.withTools(
-      { accessToken: user.accessToken, today },
+      { idToken: user.idToken, today },
       async (tools) => {
         const selection = await this.actionSelector.selectAction({
           message,

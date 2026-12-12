@@ -23,63 +23,63 @@ export class FinanceApi {
   constructor(private readonly http: BackendHttpClient) {}
 
   getBalanceSummary(
-    accessToken: string,
+    idToken: string,
     date?: string,
   ): Promise<BalanceSummary> {
-    return this.http.get(BACKEND_ROUTES.balancesSummary, accessToken, {
+    return this.http.get(BACKEND_ROUTES.balancesSummary, idToken, {
       date,
     });
   }
 
   listTransactions(
-    accessToken: string,
+    idToken: string,
     filters: TransactionFilters,
   ): Promise<Page<TransactionDto>> {
-    return this.http.get(BACKEND_ROUTES.transactions, accessToken, {
+    return this.http.get(BACKEND_ROUTES.transactions, idToken, {
       ...filters,
     });
   }
 
   listCategories(
-    accessToken: string,
+    idToken: string,
     appliesTo: FlowType,
   ): Promise<CategoryDto[]> {
-    return this.http.get(BACKEND_ROUTES.categories, accessToken, { appliesTo });
+    return this.http.get(BACKEND_ROUTES.categories, idToken, { appliesTo });
   }
 
-  listAccounts(accessToken: string): Promise<AccountDto[]> {
-    return this.http.get(BACKEND_ROUTES.accounts, accessToken);
+  listAccounts(idToken: string): Promise<AccountDto[]> {
+    return this.http.get(BACKEND_ROUTES.accounts, idToken);
   }
 
   /** A fresh key per call: the chat turn only makes one, after the user confirmed. */
   createTransaction(
-    accessToken: string,
+    idToken: string,
     body: CreateTransactionBody,
     idempotencyKey: string = randomUUID(),
   ): Promise<TransactionDto> {
     return this.http.post(
       BACKEND_ROUTES.transactions,
-      accessToken,
+      idToken,
       body,
       idempotencyKey,
     );
   }
 
-  listBudgets(accessToken: string, month?: string): Promise<BudgetDto[]> {
-    return this.http.get(BACKEND_ROUTES.budgets, accessToken, { month });
+  listBudgets(idToken: string, month?: string): Promise<BudgetDto[]> {
+    return this.http.get(BACKEND_ROUTES.budgets, idToken, { month });
   }
 
-  listCards(accessToken: string): Promise<CardDto[]> {
-    return this.http.get(BACKEND_ROUTES.cards, accessToken);
+  listCards(idToken: string): Promise<CardDto[]> {
+    return this.http.get(BACKEND_ROUTES.cards, idToken);
   }
 
-  listPockets(accessToken: string): Promise<PocketDto[]> {
-    return this.http.get(BACKEND_ROUTES.pockets, accessToken);
+  listPockets(idToken: string): Promise<PocketDto[]> {
+    return this.http.get(BACKEND_ROUTES.pockets, idToken);
   }
 
   listRecurringTransactions(
-    accessToken: string,
+    idToken: string,
   ): Promise<RecurringTransactionDto[]> {
-    return this.http.get(BACKEND_ROUTES.recurringTransactions, accessToken);
+    return this.http.get(BACKEND_ROUTES.recurringTransactions, idToken);
   }
 }

@@ -39,7 +39,7 @@ async function call(
 ): Promise<{ result: CallToolResult; body: unknown; client: Client }> {
   const server = createMcpServer({
     financeApi: financeApi as FinanceApi,
-    accessToken: 'user-token',
+    idToken: 'user-token',
     today: '2026-03-10',
   });
   const client = new Client({ name: 'test-client', version: '1.0.0' });

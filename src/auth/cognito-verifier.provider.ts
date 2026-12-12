@@ -9,7 +9,7 @@ export function createCognitoVerifier(config: AppConfigService) {
   return CognitoJwtVerifier.create({
     userPoolId: config.get('COGNITO_USER_POOL_ID', { infer: true }),
     clientId: config.get('COGNITO_CLIENT_IDS', { infer: true }),
-    tokenUse: 'access',
+    tokenUse: 'id',
   });
 }
 

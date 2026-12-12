@@ -52,7 +52,7 @@ export class McpController {
   ): Promise<void> {
     const server = createMcpServer({
       financeApi: this.financeApi,
-      accessToken: request.user.accessToken,
+      idToken: request.user.idToken,
       today: formatIsoDate(new Date(), this.timeZone),
     });
     const transport = new StreamableHTTPServerTransport({
