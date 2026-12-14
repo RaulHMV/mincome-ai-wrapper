@@ -12,7 +12,10 @@ import { getErrorMessage } from '../common/utils/error.utils';
 import type { AppConfigService } from '../config/app-config.type';
 import { McpToolsClient } from '../llm/mcp-tools.client';
 import { sumTokenUsage } from '../llm/token-usage';
-import type { ChatRequestDto } from './dto/chat-request.dto';
+import {
+  DEFAULT_CHAT_LANGUAGE,
+  type ChatRequestDto,
+} from './dto/chat-request.dto';
 import { ActionSelectorService } from './services/action-selector.service';
 import { ResponseComposerService } from './services/response-composer.service';
 import { ToolExecutorService } from './services/tool-executor.service';
@@ -75,7 +78,13 @@ export class ChatbotFacade {
 
   private runTurn(
     user: AuthenticatedUser,
-    { message, history: rawHistory, timeZone, today: requestToday }: ChatRequestDto,
+    {
+      message,
+      history: rawHistory,
+      timeZone,
+      today: requestToday,
+      language = DEFAULT_CHAT_LANGUAGE,
+    }: ChatRequestDto,
     signal: AbortSignal,
   ): Promise<ChatResponse> {
     const today =
@@ -91,13 +100,14 @@ export class ChatbotFacade {
           history,
           tools,
           today,
+          language,
           signal,
         });
 
         // CU-63: no tool applies → fixed reply, and no second model call.
         if (!selection.toolCall) {
           return {
-            answer: ASSISTANT_MESSAGES.NO_ACTION_AVAILABLE,
+            answer: ASSISTANT_MESSAGES[language].NO_ACTION_AVAILABLE,
             strategy: NO_TOOL_STRATEGY,
             toolsUsed: [],
             usage: selection.usage,
@@ -113,6 +123,7 @@ export class ChatbotFacade {
           history,
           result,
           today,
+          language,
           signal,
         });
 

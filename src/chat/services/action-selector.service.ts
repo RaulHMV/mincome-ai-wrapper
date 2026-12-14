@@ -9,6 +9,7 @@ import type { StructuredToolInterface } from '@langchain/core/tools';
 import { CHAT_MODEL } from '../../llm/chat-model.provider';
 import { buildActionSelectionPrompt } from '../../llm/prompts/action-selection.prompt';
 import { extractTokenUsage } from '../../llm/token-usage';
+import type { ChatLanguage } from '../dto/chat-request.dto';
 import type { ActionSelection } from '../types/chat.types';
 
 export interface ActionSelectionInput {
@@ -16,6 +17,7 @@ export interface ActionSelectionInput {
   history: BaseMessage[];
   tools: StructuredToolInterface[];
   today: string;
+  language: ChatLanguage;
   signal?: AbortSignal;
 }
 
@@ -29,6 +31,7 @@ export class ActionSelectorService {
     history,
     tools,
     today,
+    language,
     signal,
   }: ActionSelectionInput): Promise<ActionSelection> {
     if (!this.model.bindTools) {
@@ -41,7 +44,7 @@ export class ActionSelectorService {
       .bindTools(tools)
       .invoke(
         [
-          new SystemMessage(buildActionSelectionPrompt(today)),
+          new SystemMessage(buildActionSelectionPrompt(today, language)),
           ...history,
           new HumanMessage(message),
         ],

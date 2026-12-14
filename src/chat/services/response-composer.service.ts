@@ -8,6 +8,7 @@ import {
 import { CHAT_MODEL } from '../../llm/chat-model.provider';
 import { buildResponseCompositionPrompt } from '../../llm/prompts/response-composition.prompt';
 import { extractTokenUsage } from '../../llm/token-usage';
+import type { ChatLanguage } from '../dto/chat-request.dto';
 import type {
   ResponseComposition,
   ToolExecutionResult,
@@ -18,6 +19,7 @@ export interface ResponseCompositionInput {
   history: BaseMessage[];
   result: ToolExecutionResult;
   today: string;
+  language: ChatLanguage;
   signal?: AbortSignal;
 }
 
@@ -31,13 +33,14 @@ export class ResponseComposerService {
     history,
     result,
     today,
+    language,
     signal,
   }: ResponseCompositionInput): Promise<ResponseComposition> {
     const response = await this.model.invoke(
       [
-        new SystemMessage(buildResponseCompositionPrompt(today)),
+        new SystemMessage(buildResponseCompositionPrompt(today, language)),
         ...history,
-        new HumanMessage(buildUserPayload(message, result)),
+        new HumanMessage(buildUserPayload(message, result, language)),
       ],
       { signal },
     );
@@ -49,9 +52,17 @@ export class ResponseComposerService {
 function buildUserPayload(
   message: string,
   { toolName, args, output }: ToolExecutionResult,
+  language: ChatLanguage,
 ): string {
+  const questionLabel =
+    language === 'en' ? 'User question:' : 'Pregunta del usuario:';
+  const resultLabel =
+    language === 'en'
+      ? 'Tool result (JSON):'
+      : 'Resultado de la herramienta (JSON):';
+
   return [
-    `Pregunta del usuario:\n${message}`,
-    `Resultado de la herramienta (JSON):\n${JSON.stringify({ tool: toolName, args, result: output })}`,
+    `${questionLabel}\n${message}`,
+    `${resultLabel}\n${JSON.stringify({ tool: toolName, args, result: output })}`,
   ].join('\n\n');
 }

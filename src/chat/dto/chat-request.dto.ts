@@ -5,6 +5,10 @@ export const MESSAGE_MAX_LENGTH = 2000;
 export const HISTORY_MAX_ITEMS = 20;
 export const HISTORY_CONTENT_MAX_LENGTH = 8000;
 
+export const chatLanguageSchema = z.enum(['es', 'en']);
+export type ChatLanguage = z.infer<typeof chatLanguageSchema>;
+export const DEFAULT_CHAT_LANGUAGE: ChatLanguage = 'es';
+
 export const chatHistoryItemSchema = z.object({
   role: z.enum(['user', 'assistant']),
   content: z.string().min(1).max(HISTORY_CONTENT_MAX_LENGTH),
@@ -21,6 +25,8 @@ export const chatRequestSchema = z.object({
     .optional(),
   /** The user's today; wins over `timeZone`. */
   today: z.iso.date().optional(),
+  /** Language in which Piggy should respond (`'es'` by default). */
+  language: chatLanguageSchema.optional(),
 });
 
 export type ChatRequestDto = z.infer<typeof chatRequestSchema>;
