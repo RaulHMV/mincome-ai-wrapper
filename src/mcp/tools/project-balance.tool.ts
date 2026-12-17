@@ -26,12 +26,12 @@ export const projectBalanceTool = defineTool({
       .default([]),
   },
   execute: async (
-    { financeApi, accessToken, today },
+    { financeApi, idToken, today },
     { targetDate, hypotheticalItems },
   ) => {
     const [summary, recurring] = await Promise.all([
-      financeApi.getBalanceSummary(accessToken, today),
-      financeApi.listRecurringTransactions(accessToken),
+      financeApi.getBalanceSummary(idToken, today),
+      financeApi.listRecurringTransactions(idToken),
     ]);
     return projectBalance({
       summary,

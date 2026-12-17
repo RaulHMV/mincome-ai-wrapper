@@ -1,3 +1,4 @@
+import { createTransactionTool } from './create-transaction.tool';
 import { getBalanceTool } from './get-balance.tool';
 import { listBudgetStatusTool } from './list-budget-status.tool';
 import { listCardsTool } from './list-cards.tool';
@@ -16,4 +17,5 @@ export const FINANCIAL_TOOLS: readonly FinancialTool[] = [
   recommendCardTool,
   listPocketsTool,
   projectBalanceTool,
+  createTransactionTool,
 ];

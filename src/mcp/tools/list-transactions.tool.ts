@@ -30,6 +30,6 @@ export const listTransactionsTool = defineTool({
       .max(MAX_TRANSACTIONS_PAGE_SIZE)
       .default(20),
   },
-  execute: ({ financeApi, accessToken }, filters) =>
-    financeApi.listTransactions(accessToken, filters),
+  execute: ({ financeApi, idToken }, filters) =>
+    financeApi.listTransactions(idToken, filters),
 });

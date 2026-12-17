@@ -9,7 +9,7 @@ import { FINANCIAL_TOOLS } from './tools';
 async function connect(financeApi: Partial<FinanceApi>): Promise<Client> {
   const server = createMcpServer({
     financeApi: financeApi as FinanceApi,
-    accessToken: 'user-token',
+    idToken: 'user-token',
     today: '2026-03-10',
   });
   const client = new Client({ name: 'test-client', version: '1.0.0' });

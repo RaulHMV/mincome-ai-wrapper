@@ -11,6 +11,6 @@ export const recommendCardTool = defineTool({
       .optional()
       .describe('Monto de la compra, si el usuario lo menciona'),
   },
-  execute: async ({ financeApi, accessToken, today }, { amount }) =>
-    recommendCard(await financeApi.listCards(accessToken), { amount, today }),
+  execute: async ({ financeApi, idToken, today }, { amount }) =>
+    recommendCard(await financeApi.listCards(idToken), { amount, today }),
 });

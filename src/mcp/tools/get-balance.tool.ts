@@ -10,6 +10,6 @@ export const getBalanceTool = defineTool({
       .optional()
       .describe('Fecha del saldo en formato YYYY-MM-DD; hoy si se omite'),
   },
-  execute: ({ financeApi, accessToken }, { date }) =>
-    financeApi.getBalanceSummary(accessToken, date),
+  execute: ({ financeApi, idToken }, { date }) =>
+    financeApi.getBalanceSummary(idToken, date),
 });

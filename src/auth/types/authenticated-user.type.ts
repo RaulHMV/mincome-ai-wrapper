@@ -5,8 +5,8 @@ export interface AuthenticatedUser {
   /** Cognito `sub`. */
   sub: string;
   username?: string;
-  /** Raw access token, forwarded to mincome-backend by the MCP tools. */
-  accessToken: string;
+  /** Raw Cognito ID token, forwarded to mincome-backend by the MCP tools. */
+  idToken: string;
 }
 
 export interface AuthenticatedRequest extends Request {

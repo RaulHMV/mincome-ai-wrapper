@@ -5,5 +5,5 @@ export const listPocketsTool = defineTool({
   description:
     'Lista los apartados de ahorro del usuario con su saldo, meta, fecha meta y porcentaje de avance.',
   inputSchema: {},
-  execute: ({ financeApi, accessToken }) => financeApi.listPockets(accessToken),
+  execute: ({ financeApi, idToken }) => financeApi.listPockets(idToken),
 });

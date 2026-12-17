@@ -5,5 +5,5 @@ export const listCardsTool = defineTool({
   description:
     'Lista las tarjetas de crédito y débito con su próxima fecha de corte, fecha límite de pago, crédito usado y disponible, y el pago para no generar intereses.',
   inputSchema: {},
-  execute: ({ financeApi, accessToken }) => financeApi.listCards(accessToken),
+  execute: ({ financeApi, idToken }) => financeApi.listCards(idToken),
 });

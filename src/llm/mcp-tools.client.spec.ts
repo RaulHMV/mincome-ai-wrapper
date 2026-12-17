@@ -10,7 +10,7 @@ import { ToolExecutorService } from '../chat/services/tool-executor.service';
 import { McpToolsClient } from './mcp-tools.client';
 
 const config = { get: () => 12_000 } as unknown as AppConfigService;
-const context = { accessToken: 'user-token', today: '2026-03-10' };
+const context = { idToken: 'user-token', today: '2026-03-10' };
 
 function call(name: string, args: Record<string, unknown> = {}): ToolCall {
   return { name, args, id: 'call-1', type: 'tool_call' };
